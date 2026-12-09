@@ -98,19 +98,67 @@ public static class DmgPackagerExtensions
         Maybe<ApplicationInfo> applicationInfo = default,
         DirectoryInfo? projectDirectory = null)
     {
+        var resolvedVolumeName = source.VolumeName.HasValue
+            ? source.VolumeName
+            : applicationInfo.HasValue || inferred.HasValue
+                ? Maybe.From(ApplicationNameResolver.FromProject(source.VolumeName, applicationInfo, inferred.GetValueOrDefault("Application")))
+                : Maybe<string>.None;
+
+        var resolvedIconIcns = source.Icon.HasValue
+            ? source.IconIcns
+            : source.IconIcns.Or(() => FindProjectIcns(projectDirectory));
+
         return new DmgPackagerMetadata
         {
-            VolumeName = source.VolumeName.Or(inferred),
+            VolumeName = resolvedVolumeName,
             ExecutableName = source.ExecutableName.Or(inferred),
             Compress = source.Compress,
             AddApplicationsSymlink = source.AddApplicationsSymlink,
             IncludeDefaultLayout = source.IncludeDefaultLayout,
             Icon = source.Icon,
+            IconIcns = resolvedIconIcns,
             InfoPlist = source.InfoPlist.Or(() => FindProjectInfoPlist(projectDirectory)),
             BundleIdentifier = source.BundleIdentifier.Or(applicationInfo.Map(info => (info.PackageId ?? info.PackageName).Value)),
             BundleVersion = source.BundleVersion.Or(applicationInfo.Map(info => info.Version.Value)),
             Vendor = source.Vendor.Or(applicationInfo.Bind(info => Maybe<string>.From(info.Company?.Value)))
         };
+    }
+
+    private static Maybe<IByteSource> FindProjectIcns(DirectoryInfo? projectDirectory)
+    {
+        if (projectDirectory == null || !projectDirectory.Exists)
+        {
+            return Maybe<IByteSource>.None;
+        }
+
+        var preferredNames = new[] { "icon.icns", "app.icns", "AppIcon.icns" };
+        var directoriesToSearch = new List<string> { projectDirectory.FullName };
+        var assetsDir = System.IO.Path.Combine(projectDirectory.FullName, "Assets");
+        if (Directory.Exists(assetsDir))
+        {
+            directoriesToSearch.Add(assetsDir);
+        }
+
+        foreach (var dir in directoriesToSearch)
+        {
+            foreach (var name in preferredNames)
+            {
+                var path = System.IO.Path.Combine(dir, name);
+                if (File.Exists(path))
+                {
+                    return Maybe<IByteSource>.From(FileByteSource.OpenRead(path));
+                }
+            }
+
+            var anyIcns = Directory.EnumerateFiles(dir, "*.icns", SearchOption.TopDirectoryOnly)
+                .FirstOrDefault(path => !System.IO.Path.GetFileName(path)!.Equals(".VolumeIcon.icns", StringComparison.OrdinalIgnoreCase));
+            if (anyIcns != null)
+            {
+                return Maybe<IByteSource>.From(FileByteSource.OpenRead(anyIcns));
+            }
+        }
+
+        return Maybe<IByteSource>.None;
     }
 
     private static Maybe<IByteSource> FindProjectInfoPlist(DirectoryInfo? projectDirectory)

@@ -5,6 +5,9 @@ using CSharpFunctionalExtensions;
 using DotnetPackaging.Dmg.Hfs.Builder;
 using DotnetPackaging.Dmg.Hfs.Files;
 using DotnetPackaging.Formats.Dmg.Udif;
+using SixLabors.ImageSharp;
+using SixLabors.ImageSharp.Formats.Png;
+using SixLabors.ImageSharp.Processing;
 using Zafiro.DivineBytes;
 using Path = System.IO.Path;
 #if NET6_0_OR_GREATER
@@ -50,7 +53,8 @@ internal static class DmgHfsBuilder
         Maybe<IByteSource> infoPlist = default,
         Maybe<string> bundleIdentifier = default,
         Maybe<string> bundleVersion = default,
-        Maybe<string> vendor = default)
+        Maybe<string> vendor = default,
+        Maybe<IByteSource> iconIcns = default)
     {
         var volume = await BuildVolume(
             sourceFolder,
@@ -62,7 +66,8 @@ internal static class DmgHfsBuilder
             infoPlist,
             bundleIdentifier,
             bundleVersion,
-            vendor).ConfigureAwait(false);
+            vendor,
+            iconIcns).ConfigureAwait(false);
 
         using var hfsFile = MaterializedByteSourceFile.Create(".hfs");
         await using (var hfsOutput = File.Open(hfsFile.Path, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None))
@@ -91,7 +96,8 @@ internal static class DmgHfsBuilder
         Maybe<IByteSource> infoPlist = default,
         Maybe<string> bundleIdentifier = default,
         Maybe<string> bundleVersion = default,
-        Maybe<string> vendor = default)
+        Maybe<string> vendor = default,
+        Maybe<IByteSource> iconIcns = default)
     {
         var builder = HfsVolumeBuilder.Create(SanitizeVolumeName(volumeName));
 
@@ -138,7 +144,7 @@ internal static class DmgHfsBuilder
                 _ => HfsFileModes.Regular0644);
 
             // Handle icon
-            var appIcon = await PrepareAppIcon(sourceFolder, resourcesDir, icon);
+            var appIcon = await PrepareAppIcon(sourceFolder, resourcesDir, icon, iconIcns);
 
             await AddInfoPlist(contentsDir, sourceFolder, infoPlist, volumeName, exeName, appIcon, bundleIdentifier, bundleVersion, vendor);
             contentsDir.AddFile("PkgInfo", Encoding.ASCII.GetBytes("APPL????"));
@@ -332,8 +338,18 @@ internal static class DmgHfsBuilder
         target.AddFile(fileName, FileByteSource.OpenRead(fileInfo), fileInfo.Length, fileMode ?? GetFileMode(path));
     }
 
-    private static async Task<Maybe<string>> PrepareAppIcon(string sourceFolder, HfsDirectory resources, Maybe<IIcon> providedIcon)
+    private static async Task<Maybe<string>> PrepareAppIcon(
+        string sourceFolder,
+        HfsDirectory resources,
+        Maybe<IIcon> providedIcon,
+        Maybe<IByteSource> providedIcns = default)
     {
+        if (providedIcns.HasValue)
+        {
+            await AddFile(resources, "AppIcon.icns", providedIcns.Value);
+            return "AppIcon";
+        }
+
         if (providedIcon.HasValue)
         {
             return await CreateIcns(providedIcon.Value, resources);
@@ -364,7 +380,19 @@ internal static class DmgHfsBuilder
     {
         var iconBytes = await icon.Bytes.ToList();
         var pngBytes = iconBytes.SelectMany(bytes => bytes).ToArray();
-        var chunkType = SelectChunkType(icon.Size);
+        var size = icon.Size;
+
+        if (size > 1024)
+        {
+            using var image = Image.Load(pngBytes);
+            image.Mutate(ctx => ctx.Resize(1024, 1024));
+            await using var ms = new MemoryStream();
+            await image.SaveAsync(ms, PngFormat.Instance);
+            pngBytes = ms.ToArray();
+            size = 1024;
+        }
+
+        var chunkType = SelectChunkType(size);
         var icnsBytes = BuildIcns(pngBytes, chunkType);
         var iconFileName = "AppIcon.icns";
         resources.AddFile(iconFileName, icnsBytes);
@@ -485,7 +513,11 @@ internal static class DmgHfsBuilder
 <!DOCTYPE plist PUBLIC "-//Apple Computer//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
   <dict>
+    <key>CFBundleInfoDictionaryVersion</key>
+    <string>6.0</string>
     <key>CFBundleName</key>
+    <string>{System.Security.SecurityElement.Escape(displayName)}</string>
+    <key>CFBundleDisplayName</key>
     <string>{System.Security.SecurityElement.Escape(displayName)}</string>
     <key>CFBundleIdentifier</key>
     <string>{System.Security.SecurityElement.Escape(identifier)}</string>
@@ -497,18 +529,56 @@ internal static class DmgHfsBuilder
     <string>APPL</string>
     <key>CFBundleExecutable</key>
     <string>{System.Security.SecurityElement.Escape(executable)}</string>
+    <key>NSHighResolutionCapable</key>
+    <true/>
 {(vendor.HasValue ? $"    <key>CFBundleGetInfoString</key>\n    <string>{System.Security.SecurityElement.Escape(vendor.Value)}</string>\n" : string.Empty)}
 {(iconName == null ? string.Empty : $"    <key>CFBundleIconFile</key>\n    <string>{System.Security.SecurityElement.Escape(iconName)}</string>\n")}  </dict>
 </plist>
 """;
     }
 
-    private static string SanitizeVolumeName(string name)
+    internal static string SanitizeVolumeName(string name)
     {
-        var upper = new string(name.ToUpperInvariant().Select(ch => char.IsLetterOrDigit(ch) ? ch : '_').ToArray());
-        if (upper.Length > 32) upper = upper[..32];
-        if (string.IsNullOrWhiteSpace(upper)) upper = "APP";
-        return upper;
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            return "Application";
+        }
+
+        var sb = new StringBuilder(name.Length);
+        var previousWasSpace = false;
+        foreach (var ch in name)
+        {
+            if (ch < 0x20 || ch == 0x7F || ch == ':' || ch == '/' || ch == '\\')
+            {
+                if (!previousWasSpace && sb.Length > 0)
+                {
+                    sb.Append(' ');
+                    previousWasSpace = true;
+                }
+                continue;
+            }
+
+            if (char.IsWhiteSpace(ch))
+            {
+                if (!previousWasSpace && sb.Length > 0)
+                {
+                    sb.Append(' ');
+                    previousWasSpace = true;
+                }
+                continue;
+            }
+
+            sb.Append(ch);
+            previousWasSpace = false;
+        }
+
+        var cleaned = sb.ToString().Trim();
+        if (cleaned.Length > 255)
+        {
+            cleaned = cleaned[..255].Trim();
+        }
+
+        return string.IsNullOrWhiteSpace(cleaned) ? "Application" : cleaned;
     }
 
     private static string SanitizeBundleName(string name)

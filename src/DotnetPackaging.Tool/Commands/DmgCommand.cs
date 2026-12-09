@@ -126,19 +126,27 @@ public static class DmgCommand
             var useDefaultLayout = opt.UseDefaultLayout.GetValueOrDefault(true);
             var logger = Log.ForContext("command", "dmg-from-project");
 
-            var inferredName = Path.GetFileNameWithoutExtension(prj.Name);
-            var icon = await ResolveIcon(opt, prj.Directory!, logger);
+            var ridResult = RidUtils.ResolveMacRid(ridVal, "dmg");
+            if (ridResult.IsFailure)
+            {
+                logger.Error("{Error}", ridResult.Error);
+                Environment.ExitCode = 1;
+                return;
+            }
+
+            var (icon, iconIcns) = await ResolveIcon(opt, prj.Directory!, logger);
 
             var result = await new Dmg.DmgPackager().PackProject(
                 prj.FullName,
                 outFile.FullName,
                 dmgOpt =>
                 {
-                    dmgOpt.VolumeName = Maybe.From(opt.Name.GetValueOrDefault(inferredName));
-                    dmgOpt.ExecutableName = Maybe.From(opt.ExecutableName.GetValueOrDefault(inferredName));
+                    dmgOpt.VolumeName = opt.Name;
+                    dmgOpt.ExecutableName = opt.ExecutableName;
                     dmgOpt.Compress = Maybe.From(compressVal);
                     dmgOpt.IncludeDefaultLayout = Maybe.From(useDefaultLayout);
                     dmgOpt.Icon = icon;
+                    dmgOpt.IconIcns = iconIcns;
                     dmgOpt.InfoPlist = Maybe.From(infoPlist);
                     dmgOpt.BundleIdentifier = opt.Id;
                     dmgOpt.BundleVersion = opt.Version;
@@ -150,11 +158,7 @@ public static class DmgCommand
                     pub.Configuration = cfg;
                     pub.SingleFile = sf;
                     pub.Trimmed = tr;
-                    if (ridVal != null)
-                    {
-                        var ridResult = RidUtils.ResolveMacRid(ridVal, "dmg");
-                        if (ridResult.IsSuccess) pub.Rid = ridResult.Value;
-                    }
+                    pub.Rid = ridResult.Value;
                 },
                 logger);
 
@@ -192,27 +196,32 @@ public static class DmgCommand
         return FileByteSource.OpenRead(path);
     }
 
-    private static async Task<Maybe<IIcon>> ResolveIcon(Options options, DirectoryInfo projectDirectory, ILogger logger)
+    private static async Task<(Maybe<IIcon> Icon, Maybe<IByteSource> IconIcns)> ResolveIcon(Options options, DirectoryInfo projectDirectory, ILogger logger)
     {
         if (options.Icon.HasValue)
         {
-            return Maybe<IIcon>.From(options.Icon.Value);
+            return (Maybe<IIcon>.From(options.Icon.Value), Maybe<IByteSource>.None);
         }
 
         var candidate = FindIconCandidate(projectDirectory);
         if (candidate == null)
         {
-            return Maybe<IIcon>.None;
+            return (Maybe<IIcon>.None, Maybe<IByteSource>.None);
+        }
+
+        if (candidate.EndsWith(".icns", StringComparison.OrdinalIgnoreCase))
+        {
+            return (Maybe<IIcon>.None, Maybe<IByteSource>.From(FileByteSource.OpenRead(candidate)));
         }
 
         var iconResult = await DotnetPackaging.Icon.FromByteSource(FileByteSource.OpenRead(candidate));
         if (iconResult.IsFailure)
         {
             logger.Warning("Icon autodiscovery failed for {IconPath}: {Error}", candidate, iconResult.Error);
-            return Maybe<IIcon>.None;
+            return (Maybe<IIcon>.None, Maybe<IByteSource>.None);
         }
 
-        return Maybe<IIcon>.From(iconResult.Value);
+        return (Maybe<IIcon>.From(iconResult.Value), Maybe<IByteSource>.None);
     }
 
     private static string? FindIconCandidate(DirectoryInfo projectDirectory)
