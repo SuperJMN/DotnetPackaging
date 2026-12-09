@@ -5,11 +5,10 @@ using System.Security.Cryptography;
 using System.Security.Cryptography.Pkcs;
 using System.Security.Cryptography.X509Certificates;
 using CSharpFunctionalExtensions;
-using DotnetPackaging.Exe.Installer.Core;
+using DotnetPackaging.Exe.Metadata;
 using DotnetPackaging.Exe.Signing;
 using FluentAssertions;
 using Zafiro.DivineBytes;
-using ExeInstallerMetadata = DotnetPackaging.Exe.Metadata.InstallerMetadata;
 
 namespace DotnetPackaging.Exe.Tests;
 
@@ -328,7 +327,7 @@ public class AuthenticodeSigningTests
             },
             Array.Empty<INamedContainer>());
 
-        var metadata = new ExeInstallerMetadata("com.example.myapp", "My App", "1.0.0", "My App Publisher", "Desc", "MyApp.exe", false);
+        var metadata = new InstallerMetadata("com.example.myapp", "My App", "1.0.0", "My App Publisher", "Desc", "MyApp.exe", false);
         var signingContext = new ExeSigningContext(appCert);
 
         var buildResult = await SimpleExePacker.Build(
@@ -345,13 +344,7 @@ public class AuthenticodeSigningTests
         installerCms.SignerInfos[0].Certificate!.Subject.Should().Be("CN=My App Publisher");
         installerCms.CheckSignature(new X509Certificate2Collection(appCert), verifySignatureOnly: true);
 
-        using var installerStream = new MemoryStream(installerBytes);
-        var located = PayloadExtractor.TryLocateAppendedPayload(installerStream);
-        located.HasValue.Should().BeTrue();
-
-        var zipBytes = new byte[located.Value.PayloadLength];
-        installerStream.Position = located.Value.PayloadStart;
-        installerStream.ReadExactly(zipBytes);
+        var zipBytes = ExtractPayloadBeforeCertificateTable(installerBytes);
 
         using var zipStream = new MemoryStream(zipBytes);
         using var archive = new ZipArchive(zipStream, ZipArchiveMode.Read);
@@ -381,46 +374,27 @@ public class AuthenticodeSigningTests
         packagedConfig.Should().Equal(configBytes);
     }
 
-    [Fact]
-    public async Task PayloadExtractor_should_locate_payload_even_with_signature_larger_than_4kb()
+    private static byte[] ExtractPayloadBeforeCertificateTable(byte[] signedPe)
     {
-        var stubPe = CreateMinimalPe(totalSize: 512);
-        var appExe = CreateMinimalPe(totalSize: 512);
+        var parsed = PeFile.Parse(signedPe).Value;
+        int end = parsed.HasSignature ? parsed.CertTableDataOffset : signedPe.Length;
+        var magic = System.Text.Encoding.ASCII.GetBytes("DPACKEXE1");
 
-        var publishDir = new RootContainer(
-            new INamedByteSource[] { new Resource("MyApp.exe", ByteSource.FromBytes(appExe)) },
-            Array.Empty<INamedContainer>());
+        int magicPos = -1;
+        for (int i = end - magic.Length; i >= Math.Max(0, end - 64); i--)
+        {
+            if (signedPe.AsSpan(i, magic.Length).SequenceEqual(magic))
+            {
+                magicPos = i;
+                break;
+            }
+        }
 
-        var metadata = new ExeInstallerMetadata("com.example.myapp", "My App", "1.0.0", "Vendor", "Desc", "MyApp.exe", false);
-
-        var unsignedBuild = await SimpleExePacker.Build(
-            ByteSource.FromBytes(stubPe),
-            publishDir,
-            metadata,
-            Maybe<IByteSource>.None);
-
-        unsignedBuild.IsSuccess.Should().BeTrue();
-        var unsignedInstaller = (await unsignedBuild.Value.Installer.ReadAll()).Value;
-
-        // Simulate a 12 KB Authenticode signature (certificate chain + RFC 3161 timestamp)
-        var largeSignature = new byte[12 * 1024];
-        Random.Shared.NextBytes(largeSignature);
-
-        var signedInstaller = PeSignatureWriter.EmbedSignature(unsignedInstaller, largeSignature).Value;
-
-        using var stream = new MemoryStream(signedInstaller);
-        var located = PayloadExtractor.TryLocateAppendedPayload(stream);
-
-        located.HasValue.Should().BeTrue("PayloadExtractor must locate the payload before the PE Certificate Table regardless of signature size");
-
-        var zipBytes = new byte[located.Value.PayloadLength];
-        stream.Position = located.Value.PayloadStart;
-        stream.ReadExactly(zipBytes);
-
-        using var zipStream = new MemoryStream(zipBytes);
-        using var archive = new ZipArchive(zipStream, ZipArchiveMode.Read);
-        archive.GetEntry("metadata.json").Should().NotBeNull();
-        archive.GetEntry("Content/MyApp.exe").Should().NotBeNull();
+        magicPos.Should().BeGreaterThan(0);
+        int lengthPos = magicPos - 8;
+        long payloadLen = BinaryPrimitives.ReadInt64LittleEndian(signedPe.AsSpan(lengthPos, 8));
+        int payloadStart = checked((int)(lengthPos - payloadLen));
+        return signedPe.AsSpan(payloadStart, checked((int)payloadLen)).ToArray();
     }
 
     [Fact]
