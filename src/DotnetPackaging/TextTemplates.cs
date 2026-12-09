@@ -42,7 +42,7 @@ public static class TextTemplates
         var type = svc.Type.GetValueOrDefault(ServiceType.Simple);
         var restart = svc.Restart.GetValueOrDefault(RestartPolicy.OnFailure);
         var restartSec = svc.RestartSec.GetValueOrDefault(10);
-        var after = svc.After.GetValueOrDefault("network-online.target");
+        var after = svc.After.GetValueOrDefault("network.target");
         var wantedBy = svc.WantedBy.GetValueOrDefault("multi-user.target");
         var description = metadata.Description.GetValueOrDefault(metadata.Name);
 
@@ -51,7 +51,6 @@ public static class TextTemplates
             "[Unit]",
             $"Description={description}",
             $"After={after}",
-            $"Wants={after}",
             "",
             "[Service]",
             $"Type={FormatServiceType(type)}",
