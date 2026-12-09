@@ -38,10 +38,19 @@ public class Icon : IIcon
     
     public int Size { get; }
 
-    public static async Task<Result<IIcon>> FromByteSource(IByteSource data)
+    public static Task<Result<IIcon>> FromByteSource(IByteSource data)
     {
-        var chunks = await data.Bytes.ToList();
-        var bytes = chunks.SelectMany(x => x).ToArray();
-        return await FromImage(Image.Load(bytes));
+        return Result.Try(async () =>
+            {
+                var chunks = await data.Bytes.ToList();
+                return Image.Load(chunks.SelectMany(x => x).ToArray());
+            }, ex => ex is UnknownImageFormatException ? "Unsupported or invalid image format" : ex.Message)
+            .Bind(async image =>
+            {
+                using (image)
+                {
+                    return await FromImage(image);
+                }
+            });
     }
 }
