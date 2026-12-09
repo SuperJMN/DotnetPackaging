@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http;
 using System.Security.Cryptography;
+using System.Text.Json;
 using DotnetPackaging.Exe;
 using FluentAssertions;
 using Serilog;
@@ -48,6 +49,137 @@ public class InstallerStubProviderTests
         try { if (Directory.Exists(cacheDir)) Directory.Delete(cacheDir, true); } catch { }
     }
 
+    [Fact]
+    public async Task Downloads_latest_stub_from_bootstrap_repo_and_verifies_github_sha256_digest()
+    {
+        var rid = "win-x64";
+        var cacheDir = Path.Combine(Path.GetTempPath(), "dp-stub-provider-" + Guid.NewGuid());
+        var exeBytes = new byte[] { 0x4D, 0x5A, 0x90, 0x00, 0x42 };
+        var shaHex = Convert.ToHexString(SHA256.HashData(exeBytes)).ToLowerInvariant();
+        var assetUrl = "https://example.com/downloads/dotnetpackaging.exe.installer-1.0.0-windows-x86_64.exe";
+        var releaseUrl = $"https://api.github.com/repos/{InstallerStubProvider.DefaultStubRepository}/releases/latest";
+
+        var releasePayload = JsonSerializer.Serialize(new
+        {
+            tag_name = "v1.0.0",
+            assets = new[]
+            {
+                new
+                {
+                    name = "dotnetpackaging.exe.installer-1.0.0-windows-x86_64.exe",
+                    browser_download_url = assetUrl,
+                    digest = $"sha256:{shaHex}"
+                },
+                new
+                {
+                    name = "dotnetpackaging.exe.installer-1.0.0-windows-arm64.exe",
+                    browser_download_url = "https://example.com/downloads/dotnetpackaging.exe.installer-1.0.0-windows-arm64.exe",
+                    digest = $"sha256:{shaHex}"
+                }
+            }
+        });
+
+        var handler = new StubHttpMessageHandler();
+        handler.Register(releaseUrl, () => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(releasePayload) });
+        handler.Register(assetUrl, () => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(exeBytes) });
+
+        var provider = new InstallerStubProvider(new LoggerConfiguration().CreateLogger(), new FakeHttpClientFactory(handler));
+
+        using (new EnvironmentOverride()
+                   .Set("DOTNETPACKAGING_STUB_URL_BASE", null)
+                   .Set("DOTNETPACKAGING_STUB_VERSION", null)
+                   .Set("DOTNETPACKAGING_STUB_PATH", null)
+                   .Set("DOTNETPACKAGING_STUB_REPO", null)
+                   .Set("DOTNETPACKAGING_STUB_CACHE", cacheDir))
+        {
+            var first = await provider.GetStub(rid);
+            first.IsSuccess.Should().BeTrue(first.IsFailure ? first.Error : string.Empty);
+            File.ReadAllBytes(first.Value).Should().Equal(exeBytes);
+
+            // Second call should reuse cache without downloading the binary again
+            var second = await provider.GetStub(rid);
+            second.IsSuccess.Should().BeTrue();
+            second.Value.Should().Be(first.Value);
+            handler.Requests.Count(r => r == assetUrl).Should().Be(1);
+        }
+
+        try { if (Directory.Exists(cacheDir)) Directory.Delete(cacheDir, true); } catch { }
+    }
+
+    [Fact]
+    public async Task Rejects_stub_when_github_digest_does_not_match()
+    {
+        var rid = "win-arm64";
+        var cacheDir = Path.Combine(Path.GetTempPath(), "dp-stub-provider-" + Guid.NewGuid());
+        var exeBytes = new byte[] { 0x4D, 0x5A, 0x01, 0x02 };
+        var wrongDigest = new string('0', 64);
+        var assetUrl = "https://example.com/downloads/dotnetpackaging.exe.installer-1.0.0-windows-arm64.exe";
+        var releaseUrl = $"https://api.github.com/repos/{InstallerStubProvider.DefaultStubRepository}/releases/latest";
+
+        var releasePayload = JsonSerializer.Serialize(new
+        {
+            tag_name = "v1.0.0",
+            assets = new[]
+            {
+                new
+                {
+                    name = "dotnetpackaging.exe.installer-1.0.0-windows-arm64.exe",
+                    browser_download_url = assetUrl,
+                    digest = $"sha256:{wrongDigest}"
+                }
+            }
+        });
+
+        var handler = new StubHttpMessageHandler();
+        handler.Register(releaseUrl, () => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(releasePayload) });
+        handler.Register(assetUrl, () => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(exeBytes) });
+
+        var provider = new InstallerStubProvider(new LoggerConfiguration().CreateLogger(), new FakeHttpClientFactory(handler));
+
+        using (new EnvironmentOverride()
+                   .Set("DOTNETPACKAGING_STUB_URL_BASE", null)
+                   .Set("DOTNETPACKAGING_STUB_VERSION", null)
+                   .Set("DOTNETPACKAGING_STUB_PATH", null)
+                   .Set("DOTNETPACKAGING_STUB_REPO", null)
+                   .Set("DOTNETPACKAGING_STUB_CACHE", cacheDir))
+        {
+            var result = await provider.GetStub(rid);
+            result.IsFailure.Should().BeTrue();
+            result.Error.Should().Contain("Checksum mismatch");
+        }
+
+        try { if (Directory.Exists(cacheDir)) Directory.Delete(cacheDir, true); } catch { }
+    }
+
+    [Fact]
+    public async Task Falls_back_to_cached_stub_when_github_api_is_unreachable()
+    {
+        var rid = "win-x64";
+        var cacheDir = Path.Combine(Path.GetTempPath(), "dp-stub-provider-" + Guid.NewGuid());
+        var cachedPath = Path.Combine(cacheDir, rid, "1.0.0", "InstallerStub.exe");
+        Directory.CreateDirectory(Path.GetDirectoryName(cachedPath)!);
+        var cachedBytes = new byte[] { 0x4D, 0x5A, 0xCC };
+        await File.WriteAllBytesAsync(cachedPath, cachedBytes);
+
+        var handler = new StubHttpMessageHandler(); // returns 404 for all GitHub API requests
+        var provider = new InstallerStubProvider(new LoggerConfiguration().CreateLogger(), new FakeHttpClientFactory(handler));
+
+        using (new EnvironmentOverride()
+                   .Set("DOTNETPACKAGING_STUB_URL_BASE", null)
+                   .Set("DOTNETPACKAGING_STUB_VERSION", null)
+                   .Set("DOTNETPACKAGING_STUB_PATH", null)
+                   .Set("DOTNETPACKAGING_STUB_REPO", null)
+                   .Set("DOTNETPACKAGING_STUB_CACHE", cacheDir))
+        {
+            var result = await provider.GetStub(rid);
+            result.IsSuccess.Should().BeTrue();
+            result.Value.Should().Be(cachedPath);
+            File.ReadAllBytes(result.Value).Should().Equal(cachedBytes);
+        }
+
+        try { if (Directory.Exists(cacheDir)) Directory.Delete(cacheDir, true); } catch { }
+    }
+
     private sealed class StubHttpMessageHandler : HttpMessageHandler
     {
         private readonly Dictionary<string, Func<HttpResponseMessage>> responses = new(StringComparer.OrdinalIgnoreCase);
@@ -77,7 +209,7 @@ public class InstallerStubProviderTests
     {
         private readonly Dictionary<string, string?> previous = new();
 
-        public EnvironmentOverride Set(string name, string value)
+        public EnvironmentOverride Set(string name, string? value)
         {
             previous[name] = Environment.GetEnvironmentVariable(name);
             Environment.SetEnvironmentVariable(name, value);
