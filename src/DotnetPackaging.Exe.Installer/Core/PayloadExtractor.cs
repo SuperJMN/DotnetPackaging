@@ -462,10 +462,14 @@ internal static class PayloadExtractor
         return Result.Try(() =>
         {
             var self = Environment.ProcessPath!;
+#if DEBUG
             try { File.AppendAllText(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "dp-payload-debug.txt"), $"Reading payload from: {self}\n"); } catch { }
+#endif
 
             using var fs = File.OpenRead(self);
+#if DEBUG
             try { File.AppendAllText(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "dp-payload-debug.txt"), $"File length: {fs.Length}\n"); } catch { }
+#endif
 
             var located = TryLocateAppendedPayload(fs);
             if (located.HasNoValue)
@@ -474,7 +478,9 @@ internal static class PayloadExtractor
             }
 
             var (payloadStart, payloadLen) = located.Value;
+#if DEBUG
             try { File.AppendAllText(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "dp-payload-debug.txt"), $"Payload located at offset {payloadStart}, length {payloadLen}\n"); } catch { }
+#endif
 
             fs.Position = payloadStart;
 

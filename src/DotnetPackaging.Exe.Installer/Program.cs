@@ -12,13 +12,15 @@ internal static class Program
 {
     public static void Main(string[] args)
     {
+#if DEBUG
         // Emergency early log before anything else
         try
         {
-            File.AppendAllText(Path.Combine(Path.GetTempPath(), "dp-emergency.log"), 
+            File.AppendAllText(Path.Combine(Path.GetTempPath(), "dp-emergency.log"),
                 $"{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff} Program.Main started with args: [{string.Join(", ", args)}]\n");
         }
         catch { /* absolute best effort */ }
+#endif
 
         var isUninstaller = args.Any(arg => string.Equals(arg, "--uninstall", StringComparison.OrdinalIgnoreCase));
         LoggerSetup.ConfigureLogger(isUninstaller);
@@ -41,8 +43,8 @@ internal static class Program
     // Avalonia configuration, don't remove; also used by visual designer.
     public static AppBuilder BuildAvaloniaApp()
         => AppBuilder.Configure<App>()
-            .UsePlatformDetect()
-            .WithInterFont()
+            .UseWin32()
+            .UseSkia()
 #if DEBUG
             .UseMcpDiagnostics()
 #endif

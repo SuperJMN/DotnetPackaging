@@ -250,7 +250,10 @@ internal sealed class InstallerStubProvider(ILogger logger, IHttpClientFactory h
                 ["IncludeNativeLibrariesForSelfExtract"] = "true",
                 ["IncludeAllContentForSelfExtract"] = "true",
                 ["PublishTrimmed"] = "false",
-                ["DebugType"] = "embedded",
+                ["DebugType"] = "none",
+                ["DebugSymbols"] = "false",
+                ["InvariantGlobalization"] = "true",
+                ["SatelliteResourceLanguages"] = "en",
                 ["EnableCompressionInSingleFile"] = "true"
             }
         };

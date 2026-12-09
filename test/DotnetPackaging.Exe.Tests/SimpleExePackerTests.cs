@@ -109,7 +109,7 @@ public class SimpleExePackerTests
                     var entry = zipArchive.GetEntry("Content/App.exe");
                     entry.Should().NotBeNull();
 
-                    zipArchive.GetEntry("Support/Uninstaller.exe").Should().NotBeNull();
+                    zipArchive.GetEntry("Support/Uninstaller.exe").Should().BeNull();
 
                     using var entryStream = entry!.Open();
                     using var reader = new StreamReader(entryStream);
@@ -307,7 +307,7 @@ public class SimpleExePackerTests
         var payloadBytes = payloadBytesMaybe.Value;
 
         using var archive = new ZipArchive(new MemoryStream(payloadBytes), ZipArchiveMode.Read, leaveOpen: false);
-        archive.GetEntry("Support/Uninstaller.exe").Should().NotBeNull();
+        archive.GetEntry("Support/Uninstaller.exe").Should().BeNull("unsigned installers create the slim uninstaller from themselves instead of duplicating the stub");
 
         var appEntry = archive.GetEntry("Content/App.exe");
         appEntry.Should().NotBeNull();
@@ -325,6 +325,14 @@ public class SimpleExePackerTests
             var serialized = await reader.ReadToEndAsync();
             serialized.Should().Contain("Memory Test");
         }
+
+        // Uninstaller itself should only carry metadata.json, not another nested copy of the stub
+        await using var uninstallerStream = buildResult.Value.Uninstaller.ToStreamSeekable();
+        var uninstallerPayload = ExtractPayloadBytes(uninstallerStream);
+        uninstallerPayload.HasValue.Should().BeTrue();
+        using var uninstallerArchive = new ZipArchive(new MemoryStream(uninstallerPayload.Value), ZipArchiveMode.Read, leaveOpen: false);
+        uninstallerArchive.GetEntry("metadata.json").Should().NotBeNull();
+        uninstallerArchive.GetEntry("Support/Uninstaller.exe").Should().BeNull();
     }
 
     private async Task<ExeBuildArtifacts> BuildArtifacts(DirectoryInfo publishDir, ExeInstallerMetadata metadata, Maybe<IByteSource>? logo = null)
