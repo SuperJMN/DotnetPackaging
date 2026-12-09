@@ -93,6 +93,9 @@ public class DebServicePackageTests
         var text = Encoding.ASCII.GetString(unitFile.Data);
 
         text.Should().Contain("[Unit]");
+        text.Should().Contain("After=network.target");
+        text.Should().NotContain("network-online.target");
+        text.Should().NotContain("Wants=");
         text.Should().Contain("[Service]");
         text.Should().Contain("[Install]");
         text.Should().Contain("Type=simple");
