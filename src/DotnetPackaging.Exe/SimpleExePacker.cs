@@ -41,11 +41,15 @@ internal static class SimpleExePacker
         {
             var metadataSource = CreateMetadataSource(metadata);
 
-            var uninstallerPayload = await CreateUninstallerPayload(metadataSource, stub);
+            var uninstallerPayload = await CreateUninstallerPayload(metadataSource);
             var uninstallerRaw = await AppendPayload(stub, uninstallerPayload);
             var uninstaller = await SignExeIfConfigured(uninstallerRaw, signingContext);
 
-            var installerPayload = await CreateInstallerPayload(publishDirectory, metadataSource, uninstaller, logoBytes, signingContext);
+            // Embed a pre-signed Support/Uninstaller.exe only when code signing is enabled
+            // (so the installed uninstaller preserves its Authenticode signature). For unsigned
+            // installers, the stub creates a slim uninstaller copy directly from itself at install time.
+            var embeddedUninstaller = signingContext.HasValue ? Maybe<IByteSource>.From(uninstaller) : Maybe<IByteSource>.None;
+            var installerPayload = await CreateInstallerPayload(publishDirectory, metadataSource, embeddedUninstaller, logoBytes, signingContext);
             var installerRaw = await AppendPayload(stub, installerPayload);
             var installer = await SignExeIfConfigured(installerRaw, signingContext);
 
@@ -69,7 +73,7 @@ internal static class SimpleExePacker
     private static async Task<IByteSource> CreateInstallerPayload(
         IContainer publishDirectory,
         IByteSource metadata,
-        IByteSource uninstaller,
+        Maybe<IByteSource> uninstaller,
         Maybe<IByteSource> logoBytes,
         Maybe<ExeSigningContext> signingContext)
     {
@@ -100,7 +104,10 @@ internal static class SimpleExePacker
         }
 
         files["metadata.json"] = metadata;
-        files["Support/Uninstaller.exe"] = uninstaller;
+        if (uninstaller.HasValue)
+        {
+            files["Support/Uninstaller.exe"] = uninstaller.Value;
+        }
 
         await logoBytes.Match(
             async logo =>
@@ -119,18 +126,16 @@ internal static class SimpleExePacker
         return await CreateZip(files, entries);
     }
 
-    private static async Task<IByteSource> CreateUninstallerPayload(IByteSource metadata, IByteSource stub)
+    private static async Task<IByteSource> CreateUninstallerPayload(IByteSource metadata)
     {
         var files = new Dictionary<string, IByteSource>(StringComparer.Ordinal)
         {
-            ["metadata.json"] = metadata,
-            ["Support/Uninstaller.exe"] = stub
+            ["metadata.json"] = metadata
         };
 
         var compression = new Dictionary<string, CompressionLevel>(StringComparer.Ordinal)
         {
-            ["metadata.json"] = CompressionLevel.NoCompression,
-            ["Support/Uninstaller.exe"] = CompressionLevel.SmallestSize
+            ["metadata.json"] = CompressionLevel.NoCompression
         };
 
         return await CreateZip(files, compression);
