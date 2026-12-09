@@ -8,6 +8,9 @@ using DotnetPackaging.Dmg.Hfs.Files;
 using DotnetPackaging.Dmg.Verification;
 using DotnetPackaging.Formats.Dmg.Udif;
 using FluentAssertions;
+using SixLabors.ImageSharp;
+using SixLabors.ImageSharp.Formats.Png;
+using SixLabors.ImageSharp.PixelFormats;
 using Zafiro.DivineBytes;
 using Path = System.IO.Path;
 
@@ -273,6 +276,78 @@ public class DmgHfsBuilderTests
         var text = Encoding.UTF8.GetString(data);
         text.Should().Contain("com.example.metadata");
         text.Should().Contain("2.3.4");
+        text.Should().Contain("<key>NSHighResolutionCapable</key>");
+        text.Should().Contain("<true/>");
+        text.Should().Contain("<key>CFBundleDisplayName</key>");
+        text.Should().Contain("<key>CFBundleInfoDictionaryVersion</key>");
+    }
+
+    [Fact]
+    public void SanitizeVolumeName_preserves_readable_casing_and_spaces_and_strips_invalid_hfs_characters()
+    {
+        DmgHfsBuilder.SanitizeVolumeName("My App").Should().Be("My App");
+        DmgHfsBuilder.SanitizeVolumeName("my app: with/slashes\\and\tcontrols").Should().Be("my app with slashes and controls");
+        DmgHfsBuilder.SanitizeVolumeName("   ").Should().Be("Application");
+    }
+
+    [Fact]
+    public async Task BuildVolume_embeds_provided_icns_directly_into_app_resources()
+    {
+        using var tempRoot = new TempDir();
+        var publish = Path.Combine(tempRoot.Path, "publish");
+        Directory.CreateDirectory(publish);
+        await File.WriteAllTextAsync(Path.Combine(publish, "TestApp"), "exe");
+
+        var rawIcns = "icns\0\0\0\x10ic08\0\0\0\x08"u8.ToArray();
+        var volume = await DmgHfsBuilder.BuildVolume(
+            publish,
+            "Test App",
+            includeDefaultLayout: false,
+            executableName: "TestApp",
+            iconIcns: Maybe.From(ByteSource.FromBytes(rawIcns)));
+
+        var iconFile = FindFile(volume.Root, "TestApp.app/Contents/Resources/AppIcon.icns");
+        (await iconFile.Content.ReadAll()).Value.Should().Equal(rawIcns);
+
+        var plistFile = FindFile(volume.Root, "TestApp.app/Contents/Info.plist");
+        var plistText = Encoding.UTF8.GetString((await plistFile.Content.ReadAll()).Value);
+        plistText.Should().Contain("<key>CFBundleIconFile</key>");
+        plistText.Should().Contain("<string>AppIcon</string>");
+    }
+
+    [Fact]
+    public async Task BuildVolume_caps_oversized_png_icon_to_1024_for_icns()
+    {
+        using var tempRoot = new TempDir();
+        var publish = Path.Combine(tempRoot.Path, "publish");
+        Directory.CreateDirectory(publish);
+        await File.WriteAllTextAsync(Path.Combine(publish, "TestApp"), "exe");
+
+        using var oversized = new Image<Rgba32>(1200, 1200);
+        await using var pngStream = new MemoryStream();
+        await oversized.SaveAsync(pngStream, PngFormat.Instance);
+
+        var iconResult = await Icon.FromByteSource(ByteSource.FromBytes(pngStream.ToArray()));
+        iconResult.IsSuccess.Should().BeTrue();
+        iconResult.Value.Size.Should().Be(2048);
+
+        var volume = await DmgHfsBuilder.BuildVolume(
+            publish,
+            "Test App",
+            includeDefaultLayout: false,
+            icon: Maybe.From(iconResult.Value),
+            executableName: "TestApp");
+
+        var iconFile = FindFile(volume.Root, "TestApp.app/Contents/Resources/AppIcon.icns");
+        var icnsBytes = (await iconFile.Content.ReadAll()).Value;
+
+        Encoding.ASCII.GetString(icnsBytes, 0, 4).Should().Be("icns");
+        Encoding.ASCII.GetString(icnsBytes, 8, 4).Should().Be("ic10");
+
+        var embeddedPng = icnsBytes.AsSpan(16).ToArray();
+        using var decoded = Image.Load(embeddedPng);
+        decoded.Width.Should().Be(1024);
+        decoded.Height.Should().Be(1024);
     }
 
     [Fact]

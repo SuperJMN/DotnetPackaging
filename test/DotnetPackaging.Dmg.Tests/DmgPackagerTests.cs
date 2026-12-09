@@ -251,6 +251,38 @@ public class DmgPackagerTests
         text.Should().NotContain("Project Vendor");
     }
 
+    [Fact]
+    public async Task From_published_project_uses_assembly_name_executable_and_discovers_project_icns()
+    {
+        using var tempRoot = new TempDir();
+        var projectPath = CreateProject(tempRoot.Path, "Project Vendor");
+        var rawIcns = "icns\0\0\0\x10ic08\0\0\0\x08"u8.ToArray();
+        await File.WriteAllBytesAsync(Path.Combine(tempRoot.Path, "icon.icns"), rawIcns);
+
+        var context = ProjectPackagingContext.FromProject(projectPath, Logger.None);
+        context.IsSuccess.Should().BeTrue(context.IsFailure ? context.Error : "");
+
+        var container = CreateContainer(ByteSource.FromBytes("exe"u8.ToArray()), "sample-runner");
+        var source = new DmgPackager().FromPublishedProject(container, context.Value, logger: Logger.None);
+
+        var output = Path.Combine(tempRoot.Path, "SampleApp.dmg");
+        var write = await source.WriteTo(output);
+
+        write.IsSuccess.Should().BeTrue(write.IsFailure ? write.Error : "");
+        var volumeBytes = await ExtractVolumeBytes(output);
+        var text = Encoding.UTF8.GetString(volumeBytes);
+        text.Should().Contain("<key>CFBundleExecutable</key>");
+        text.Should().Contain("<string>sample-runner</string>");
+        text.Should().Contain("<key>CFBundleDisplayName</key>");
+        text.Should().Contain("<string>Sample App</string>");
+        text.Should().Contain("<key>CFBundleIconFile</key>");
+        text.Should().Contain("<string>AppIcon</string>");
+
+        var modes = ReadCatalogFileModes(volumeBytes);
+        modes["sample-runner"].Should().Be(0x81ED);
+        modes.Should().ContainKey("AppIcon.icns");
+    }
+
     private static string CreateProject(string directory, string company)
     {
         var projectPath = Path.Combine(directory, "SampleApp.csproj");

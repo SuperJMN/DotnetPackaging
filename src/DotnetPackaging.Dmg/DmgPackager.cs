@@ -107,7 +107,8 @@ public sealed class DmgPackager
                 metadata.InfoPlist,
                 metadata.BundleIdentifier,
                 metadata.BundleVersion,
-                metadata.Vendor);
+                metadata.Vendor,
+                metadata.IconIcns);
 
             return Result.Success<IByteSource>(TemporaryFileByteSource.OpenReadAndDelete(dmgPath));
         }
