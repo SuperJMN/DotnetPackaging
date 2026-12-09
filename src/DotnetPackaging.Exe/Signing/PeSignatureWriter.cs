@@ -8,6 +8,30 @@ internal static class PeSignatureWriter
     private const ushort WinCertRevision2 = 0x0200;
     private const ushort WinCertTypePkcsSignedData = 0x0002;
 
+    /// <summary>
+    /// Strips any existing Authenticode signature and zero-pads the PE content to an 8-byte boundary
+    /// so that the Certificate Table starts on an 8-byte aligned offset and the padding bytes are
+    /// covered by the Authenticode digest.
+    /// </summary>
+    public static Result<byte[]> PrepareForSigning(byte[] peData)
+    {
+        return PeFile.Parse(peData).Map(pe =>
+        {
+            int contentLength = pe.HasSignature ? pe.CertTableDataOffset : peData.Length;
+            int alignedLength = AlignTo8(contentLength);
+
+            var prepared = new byte[alignedLength];
+            Array.Copy(peData, 0, prepared, 0, contentLength);
+
+            // Clear any previous checksum and certificate directory entry
+            BinaryPrimitives.WriteUInt32LittleEndian(prepared.AsSpan(pe.ChecksumOffset), 0);
+            BinaryPrimitives.WriteInt32LittleEndian(prepared.AsSpan(pe.CertTableDirEntryOffset), 0);
+            BinaryPrimitives.WriteInt32LittleEndian(prepared.AsSpan(pe.CertTableDirEntryOffset + 4), 0);
+
+            return prepared;
+        });
+    }
+
     public static Result<byte[]> EmbedSignature(byte[] peData, byte[] pkcs7Signature)
     {
         return PeFile.Parse(peData).Map(pe => Embed(peData, pkcs7Signature, pe));
@@ -15,17 +39,19 @@ internal static class PeSignatureWriter
 
     private static byte[] Embed(byte[] peData, byte[] pkcs7Signature, PeFile pe)
     {
+        // Strip any existing certificate table and align certificate offset to 8 bytes
+        int contentLength = pe.HasSignature ? pe.CertTableDataOffset : peData.Length;
+        int certTableOffset = AlignTo8(contentLength);
+
         // WIN_CERTIFICATE: dwLength(4) + wRevision(2) + wCertificateType(2) + bCertificate(N)
         int winCertHeaderSize = 8;
         int winCertLength = winCertHeaderSize + pkcs7Signature.Length;
-        int paddedLength = AlignTo8(winCertLength);
+        int paddedWinCertLength = AlignTo8(winCertLength);
 
-        // Place the certificate table at the end of the current file
-        int certTableOffset = peData.Length;
-        int totalSize = certTableOffset + paddedLength;
+        int totalSize = certTableOffset + paddedWinCertLength;
 
         var result = new byte[totalSize];
-        Array.Copy(peData, result, peData.Length);
+        Array.Copy(peData, 0, result, 0, contentLength);
 
         // Write WIN_CERTIFICATE structure
         BinaryPrimitives.WriteInt32LittleEndian(result.AsSpan(certTableOffset), winCertLength);
@@ -35,7 +61,7 @@ internal static class PeSignatureWriter
 
         // Update Certificate Table data directory entry
         BinaryPrimitives.WriteInt32LittleEndian(result.AsSpan(pe.CertTableDirEntryOffset), certTableOffset);
-        BinaryPrimitives.WriteInt32LittleEndian(result.AsSpan(pe.CertTableDirEntryOffset + 4), paddedLength);
+        BinaryPrimitives.WriteInt32LittleEndian(result.AsSpan(pe.CertTableDirEntryOffset + 4), paddedWinCertLength);
 
         // Recalculate PE checksum
         uint checksum = CalculatePeChecksum(result, pe.ChecksumOffset);
@@ -44,7 +70,7 @@ internal static class PeSignatureWriter
         return result;
     }
 
-    private static int AlignTo8(int value) => (value + 7) & ~7;
+    internal static int AlignTo8(int value) => (value + 7) & ~7;
 
     internal static uint CalculatePeChecksum(byte[] data, int checksumOffset)
     {

@@ -84,6 +84,27 @@ dotnetpackager exe from-project \
   --version 1.0.0
 ```
 
+### Signing Windows packages
+
+Pass `--pfx` (and `--pfx-password` if needed) to sign Windows packages without external native tools like `signtool`:
+
+```bash
+dotnetpackager exe from-project \
+  --project ./src/MyApp/MyApp.csproj \
+  --arch x64 \
+  --output ./artifacts/MyAppSetup.exe \
+  --application-name "My App" \
+  --appId com.example.myapp \
+  --vendor "Example Co." \
+  --version 1.0.0 \
+  --pfx ./cert.pfx \
+  --pfx-password "$PFX_PASSWORD"
+```
+
+When `--pfx` is provided for `exe`, DotnetPackaging automatically signs your unsigned app binaries, the embedded uninstaller and the final installer with Authenticode SHA-256 and adds an RFC 3161 timestamp (customizable with `--timestamp-url`, or `--timestamp-url none` to disable). Pre-signed runtime/vendor DLLs keep their original signatures.
+
+`msix` also signs automatically (using `--pfx` or a self-signed development certificate by default; add `--for-store --publisher "CN=..."` for Microsoft Store submissions).
+
 ## Package an existing publish folder
 
 Already have `dotnet publish` output? Use `from-directory`.

@@ -48,7 +48,7 @@ public static class ExeCommand
         exVendor.Aliases.Add("--company");
         var pfxOption = new Option<FileInfo?>("--pfx")
         {
-            Description = "Path to a PFX code signing certificate. All PE files and the final installer will be Authenticode-signed."
+            Description = "Path to a PFX code signing certificate. Unsigned PE files, the uninstaller, and the final installer will be Authenticode-signed."
         };
         pfxOption.Recursive = true;
         var pfxPasswordOption = new Option<string?>("--pfx-password")
@@ -56,6 +56,11 @@ public static class ExeCommand
             Description = "Password for the PFX certificate file"
         };
         pfxPasswordOption.Recursive = true;
+        var timestampUrlOption = new Option<string?>("--timestamp-url")
+        {
+            Description = "RFC 3161 timestamp server URL used when signing with --pfx (default: http://timestamp.digicert.com; pass 'none' to disable)"
+        };
+        timestampUrlOption.Recursive = true;
 
         var metadata = new MetadataOptionSet(includeVendor: false);
         var optionsBinder = metadata.CreateBinder();
@@ -76,6 +81,7 @@ public static class ExeCommand
         exeCommand.Add(exArchTop);
         exeCommand.Add(pfxOption);
         exeCommand.Add(pfxPasswordOption);
+        exeCommand.Add(timestampUrlOption);
 
         exeCommand.SetAction(async parseResult =>
         {
@@ -89,6 +95,7 @@ public static class ExeCommand
             var archOpt = parseResult.GetValue(exArchTop);
             var pfx = parseResult.GetValue(pfxOption);
             var pfxPwd = parseResult.GetValue(pfxPasswordOption);
+            var timestampUrl = parseResult.GetValue(timestampUrlOption);
 
             await ExecutionWrapper.ExecuteWithLogging("exe", outFile.FullName, async logger =>
             {
@@ -120,7 +127,8 @@ public static class ExeCommand
                     SetupLogo = logoBytes == null ? Maybe<IByteSource>.None : Maybe.From(logoBytes),
                     OutputName = Maybe.From(outFile.Name),
                     PfxPath = pfx != null ? Maybe.From(pfx.FullName) : Maybe<string>.None,
-                    PfxPassword = pfxPwd != null ? Maybe.From(pfxPwd) : Maybe<string>.None
+                    PfxPassword = pfxPwd != null ? Maybe.From(pfxPwd) : Maybe<string>.None,
+                    TimestampUrl = timestampUrl != null ? Maybe.From(timestampUrl) : Maybe<string>.None
                 };
 
                 var result = await packager.Pack(containerResult, exeMetadata);
@@ -176,6 +184,7 @@ public static class ExeCommand
         fromDirectory.Add(fdArch);
         fromDirectory.Add(pfxOption);
         fromDirectory.Add(pfxPasswordOption);
+        fromDirectory.Add(timestampUrlOption);
         fdMetadata.AddTo(fromDirectory);
 
         fromDirectory.SetAction(async parseResult =>
@@ -189,6 +198,7 @@ public static class ExeCommand
             var archOpt = parseResult.GetValue(fdArch);
             var pfx = parseResult.GetValue(pfxOption);
             var pfxPwd = parseResult.GetValue(pfxPasswordOption);
+            var timestampUrl = parseResult.GetValue(timestampUrlOption);
 
             await ExecutionWrapper.ExecuteWithLogging("exe", outFile.FullName, async logger =>
             {
@@ -220,7 +230,8 @@ public static class ExeCommand
                     SetupLogo = logoBytes == null ? Maybe<IByteSource>.None : Maybe.From(logoBytes),
                     OutputName = Maybe.From(outFile.Name),
                     PfxPath = pfx != null ? Maybe.From(pfx.FullName) : Maybe<string>.None,
-                    PfxPassword = pfxPwd != null ? Maybe.From(pfxPwd) : Maybe<string>.None
+                    PfxPassword = pfxPwd != null ? Maybe.From(pfxPwd) : Maybe<string>.None,
+                    TimestampUrl = timestampUrl != null ? Maybe.From(timestampUrl) : Maybe<string>.None
                 };
 
                 var result = await packager.Pack(containerResult, exeMetadata);
@@ -261,6 +272,7 @@ public static class ExeCommand
         exFromProject.Add(exSetupLogo);
         exFromProject.Add(pfxOption);
         exFromProject.Add(pfxPasswordOption);
+        exFromProject.Add(timestampUrlOption);
 
         exFromProject.SetAction(async parseResult =>
         {
@@ -275,6 +287,7 @@ public static class ExeCommand
             var vendorOpt = parseResult.GetValue(exVendor);
             var pfx = parseResult.GetValue(pfxOption);
             var pfxPwd = parseResult.GetValue(pfxPasswordOption);
+            var timestampUrl = parseResult.GetValue(timestampUrlOption);
             var opt = optionsBinder.Bind(parseResult);
             var logger = Log.ForContext("command", "exe-from-project");
 
@@ -309,6 +322,7 @@ public static class ExeCommand
                     exeMetadata.OutputName = Maybe.From(extrasOutput.Name);
                     exeMetadata.PfxPath = pfx != null ? Maybe.From(pfx.FullName) : Maybe<string>.None;
                     exeMetadata.PfxPassword = pfxPwd != null ? Maybe.From(pfxPwd) : Maybe<string>.None;
+                    exeMetadata.TimestampUrl = timestampUrl != null ? Maybe.From(timestampUrl) : Maybe<string>.None;
                 },
                 pub =>
                 {

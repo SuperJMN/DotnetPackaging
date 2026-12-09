@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Diagnostics;
 using System.IO.Compression;
 using Serilog;
@@ -62,41 +63,166 @@ internal static class PayloadExtractor
         try
         {
             using var fs = File.OpenRead(filePath);
-            var searchWindow = 4096;
-            if (fs.Length < searchWindow) searchWindow = (int)fs.Length;
-
-            var buffer = new byte[searchWindow];
-            fs.Seek(-searchWindow, SeekOrigin.End);
-            var bytesRead = fs.Read(buffer, 0, searchWindow);
-
-            var magicBytes = Encoding.ASCII.GetBytes(Magic);
-            var magicPos = FindPattern(buffer, magicBytes);
-
-            if (magicPos == -1)
-            {
-                return Maybe<long>.None;
-            }
-
-            var footerStartInFile = fs.Length - searchWindow + magicPos;
-            var lengthPos = footerStartInFile - 8;
-
-            fs.Seek(lengthPos, SeekOrigin.Begin);
-            Span<byte> lenBytes = stackalloc byte[8];
-            _ = fs.Read(lenBytes);
-            long payloadLen = BitConverter.ToInt64(lenBytes);
-
-            long payloadStart = lengthPos - payloadLen;
-            if (payloadStart < 0)
-            {
-                return Maybe<long>.None;
-            }
-
-            return payloadStart;
+            return TryLocateAppendedPayload(fs).Map(loc => loc.PayloadStart);
         }
         catch
         {
             return Maybe<long>.None;
         }
+    }
+
+    internal static Maybe<(long PayloadStart, long PayloadLength)> TryLocateAppendedPayload(Stream fs)
+    {
+        var effectiveEnd = TryGetPeCertificateTableOffset(fs).GetValueOrDefault(fs.Length);
+
+        var located = SearchMagicBefore(fs, effectiveEnd);
+        if (located.HasValue)
+        {
+            return located;
+        }
+
+        if (effectiveEnd != fs.Length)
+        {
+            return SearchMagicBefore(fs, fs.Length);
+        }
+
+        return Maybe<(long PayloadStart, long PayloadLength)>.None;
+    }
+
+    private static Maybe<(long PayloadStart, long PayloadLength)> SearchMagicBefore(Stream fs, long endOffset)
+    {
+        if (endOffset <= 0 || endOffset > fs.Length)
+        {
+            return Maybe<(long PayloadStart, long PayloadLength)>.None;
+        }
+
+        var searchWindow = (int)Math.Min(4096, endOffset);
+        var windowStart = endOffset - searchWindow;
+        var buffer = new byte[searchWindow];
+
+        fs.Seek(windowStart, SeekOrigin.Begin);
+        var bytesRead = ReadExactOrAvailable(fs, buffer);
+        if (bytesRead < Magic.Length + 8)
+        {
+            return Maybe<(long PayloadStart, long PayloadLength)>.None;
+        }
+
+        var magicBytes = Encoding.ASCII.GetBytes(Magic);
+        var magicPos = FindPattern(buffer, bytesRead, magicBytes);
+        if (magicPos == -1)
+        {
+            return Maybe<(long PayloadStart, long PayloadLength)>.None;
+        }
+
+        var footerStartInFile = windowStart + magicPos;
+        var lengthPos = footerStartInFile - 8;
+        if (lengthPos < 0)
+        {
+            return Maybe<(long PayloadStart, long PayloadLength)>.None;
+        }
+
+        fs.Seek(lengthPos, SeekOrigin.Begin);
+        Span<byte> lenBytes = stackalloc byte[8];
+        if (ReadExactOrAvailable(fs, lenBytes) < 8)
+        {
+            return Maybe<(long PayloadStart, long PayloadLength)>.None;
+        }
+
+        long payloadLen = BinaryPrimitives.ReadInt64LittleEndian(lenBytes);
+        long payloadStart = lengthPos - payloadLen;
+        if (payloadLen <= 0 || payloadStart < 0)
+        {
+            return Maybe<(long PayloadStart, long PayloadLength)>.None;
+        }
+
+        return Maybe<(long PayloadStart, long PayloadLength)>.From((payloadStart, payloadLen));
+    }
+
+    private static Maybe<long> TryGetPeCertificateTableOffset(Stream fs)
+    {
+        try
+        {
+            if (fs.Length < 64)
+            {
+                return Maybe<long>.None;
+            }
+
+            Span<byte> dosHeader = stackalloc byte[64];
+            fs.Seek(0, SeekOrigin.Begin);
+            if (ReadExactOrAvailable(fs, dosHeader) < 64)
+            {
+                return Maybe<long>.None;
+            }
+
+            if (dosHeader[0] != 0x4D || dosHeader[1] != 0x5A)
+            {
+                return Maybe<long>.None;
+            }
+
+            long peOffset = BinaryPrimitives.ReadInt32LittleEndian(dosHeader.Slice(0x3C));
+            if (peOffset < 0 || peOffset + 24 + 152 > fs.Length)
+            {
+                return Maybe<long>.None;
+            }
+
+            Span<byte> peHeader = stackalloc byte[24 + 152];
+            fs.Seek(peOffset, SeekOrigin.Begin);
+            if (ReadExactOrAvailable(fs, peHeader) < peHeader.Length)
+            {
+                return Maybe<long>.None;
+            }
+
+            if (peHeader[0] != 0x50 || peHeader[1] != 0x45 || peHeader[2] != 0x00 || peHeader[3] != 0x00)
+            {
+                return Maybe<long>.None;
+            }
+
+            ushort magic = BinaryPrimitives.ReadUInt16LittleEndian(peHeader.Slice(24));
+            bool isPe32Plus = magic == 0x20B;
+            if (magic != 0x10B && magic != 0x20B)
+            {
+                return Maybe<long>.None;
+            }
+
+            int numberOfRvaOffset = 24 + (isPe32Plus ? 108 : 92);
+            uint numberOfRvaAndSizes = BinaryPrimitives.ReadUInt32LittleEndian(peHeader.Slice(numberOfRvaOffset));
+            if (numberOfRvaAndSizes < 5)
+            {
+                return Maybe<long>.None;
+            }
+
+            int certDirEntryOffset = 24 + (isPe32Plus ? 112 : 96) + 4 * 8;
+            int certTableOffset = BinaryPrimitives.ReadInt32LittleEndian(peHeader.Slice(certDirEntryOffset));
+            int certTableSize = BinaryPrimitives.ReadInt32LittleEndian(peHeader.Slice(certDirEntryOffset + 4));
+
+            if (certTableOffset > 0 && certTableSize > 0 && certTableOffset <= fs.Length)
+            {
+                return Maybe<long>.From(certTableOffset);
+            }
+
+            return Maybe<long>.None;
+        }
+        catch
+        {
+            return Maybe<long>.None;
+        }
+    }
+
+    private static int ReadExactOrAvailable(Stream stream, Span<byte> destination)
+    {
+        int total = 0;
+        while (total < destination.Length)
+        {
+            int read = stream.Read(destination.Slice(total));
+            if (read == 0)
+            {
+                break;
+            }
+
+            total += read;
+        }
+
+        return total;
     }
 
     private static Maybe<PayloadLocation> TryExtractFromDisk()
@@ -337,47 +463,18 @@ internal static class PayloadExtractor
         {
             var self = Environment.ProcessPath!;
             try { File.AppendAllText(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "dp-payload-debug.txt"), $"Reading payload from: {self}\n"); } catch { }
-            
+
             using var fs = File.OpenRead(self);
             try { File.AppendAllText(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "dp-payload-debug.txt"), $"File length: {fs.Length}\n"); } catch { }
 
-            // Search for magic bytes in the last 1KB of the file to account for potential signing or other padding
-            // The magic footer is "DPACKEXE1" (9 bytes) + Length (8 bytes) = 17 bytes minimum
-            
-            var searchWindow = 4096;
-            if (fs.Length < searchWindow) searchWindow = (int)fs.Length;
-            
-            var buffer = new byte[searchWindow];
-            fs.Seek(-searchWindow, SeekOrigin.End);
-            var bytesRead = fs.Read(buffer, 0, searchWindow);
-            
-            var magicBytes = Encoding.ASCII.GetBytes(Magic);
-            var magicPos = FindPattern(buffer, magicBytes);
-            
-            try { File.AppendAllText(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "dp-payload-debug.txt"), $"Magic bytes found at offset: {magicPos}\n"); } catch { }
-            
-            if (magicPos == -1)
+            var located = TryLocateAppendedPayload(fs);
+            if (located.HasNoValue)
             {
                 throw new InvalidOperationException("Installer payload not found (Magic footer missing)");
             }
-            
-            // magicPos is the index in the buffer where "DPACKEXE1" starts.
-            // The length (8 bytes) precedes the magic.
-            // Layout: [Payload] [Length (8 bytes)] [Magic (9 bytes)]
-            
-            var footerStartInFile = fs.Length - searchWindow + magicPos;
-            var lengthPos = footerStartInFile - 8;
-            
-            fs.Seek(lengthPos, SeekOrigin.Begin);
-            Span<byte> lenBytes = stackalloc byte[8];
-            _ = fs.Read(lenBytes);
-            long payloadLen = BitConverter.ToInt64(lenBytes);
-            
-            long payloadStart = lengthPos - payloadLen;
-            if (payloadStart < 0)
-            {
-                 throw new InvalidOperationException($"Invalid payload length/offset calculated (Len: {payloadLen}, Start: {payloadStart})");
-            }
+
+            var (payloadStart, payloadLen) = located.Value;
+            try { File.AppendAllText(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "dp-payload-debug.txt"), $"Payload located at offset {payloadStart}, length {payloadLen}\n"); } catch { }
 
             fs.Position = payloadStart;
 
@@ -391,10 +488,10 @@ internal static class PayloadExtractor
             return new PayloadLocation(tempDir, zipPath);
         }, ex => ex.Message);
     }
-    
-    private static int FindPattern(byte[] data, byte[] pattern)
+
+    private static int FindPattern(byte[] data, int length, byte[] pattern)
     {
-        for (int i = data.Length - pattern.Length; i >= 0; i--)
+        for (int i = length - pattern.Length; i >= 0; i--)
         {
             bool match = true;
             for (int j = 0; j < pattern.Length; j++)

@@ -2,6 +2,7 @@ using System.Security.Cryptography.X509Certificates;
 using CSharpFunctionalExtensions;
 using DotnetPackaging;
 using DotnetPackaging.Exe.Metadata;
+using DotnetPackaging.Exe.Signing;
 using DotnetPackaging.Publish;
 using DotnetPackaging.Signing;
 using Serilog;
@@ -29,7 +30,7 @@ public sealed class ExePackager
     /// <summary>
     /// Creates an EXE installer from a container and metadata.
     /// </summary>
-    public Task<Result<IByteSource>> Pack(IContainer container, ExePackagerMetadata metadata)
+    public async Task<Result<IByteSource>> Pack(IContainer container, ExePackagerMetadata metadata)
     {
         if (container == null)
         {
@@ -44,10 +45,11 @@ public sealed class ExePackager
         var certificateResult = ResolveCertificate(metadata);
         if (certificateResult.IsFailure)
         {
-            return Task.FromResult(Result.Failure<IByteSource>(certificateResult.Error));
+            return Result.Failure<IByteSource>(certificateResult.Error);
         }
 
         var certificate = certificateResult.Value;
+        using var disposableCertificate = certificate.HasValue ? certificate.Value : null;
 
         if (certificate.HasNoValue)
         {
@@ -59,8 +61,10 @@ public sealed class ExePackager
         }
 
         var rid = metadata.RuntimeIdentifier.GetValueOrDefault("win-x64");
-        return GetRid(rid).Bind(async validRid =>
+        return await GetRid(rid).Bind(async validRid =>
         {
+            var signingContext = BuildSigningContext(certificate, metadata);
+
             var outputName = metadata.OutputName.GetValueOrDefault("setup.exe");
             var options = metadata.Options;
             var vendor = metadata.Vendor.Match(value => value, () => (string?)null);
@@ -81,10 +85,55 @@ public sealed class ExePackager
                 metadata.ProjectName,
                 metadata.ApplicationInfo,
                 metadata.ProjectFile,
-                certificate);
+                signingContext);
 
             return result.Map(package => (IByteSource)package);
         });
+    }
+
+    private Maybe<ExeSigningContext> BuildSigningContext(Maybe<X509Certificate2> certificate, ExePackagerMetadata metadata)
+    {
+        if (certificate.HasNoValue)
+        {
+            return Maybe<ExeSigningContext>.None;
+        }
+
+        var (timestampUrl, failOnError) = ResolveTimestampSettings(metadata);
+        Maybe<Func<byte[], Task<Result<byte[]>>>> timestampProvider = Maybe<Func<byte[], Task<Result<byte[]>>>>.None;
+
+        if (timestampUrl.HasValue)
+        {
+            var url = timestampUrl.Value;
+            var client = httpClientFactory.CreateClient("timestamp");
+            timestampProvider = Maybe<Func<byte[], Task<Result<byte[]>>>>.From(
+                signatureBytes => Rfc3161Timestamper.RequestTimestamp(signatureBytes, url, client));
+        }
+
+        return Maybe<ExeSigningContext>.From(
+            new ExeSigningContext(certificate.Value, timestampProvider, failOnError, logger));
+    }
+
+    private static (Maybe<string> Url, bool FailOnError) ResolveTimestampSettings(ExePackagerMetadata metadata)
+    {
+        if (!metadata.EnableTimestamp)
+        {
+            return (Maybe<string>.None, false);
+        }
+
+        if (metadata.TimestampUrl.HasValue)
+        {
+            var configured = metadata.TimestampUrl.Value.Trim();
+            if (string.IsNullOrEmpty(configured)
+                || string.Equals(configured, "none", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(configured, "false", StringComparison.OrdinalIgnoreCase))
+            {
+                return (Maybe<string>.None, false);
+            }
+
+            return (Maybe<string>.From(configured), true);
+        }
+
+        return (Maybe<string>.From(Rfc3161Timestamper.DefaultTimestampUrl), false);
     }
 
     private Result<Maybe<X509Certificate2>> ResolveCertificate(ExePackagerMetadata metadata)
