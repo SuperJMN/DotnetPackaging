@@ -5,6 +5,7 @@ using System.Runtime.InteropServices;
 using System.Security.Cryptography.X509Certificates;
 using DotnetPackaging;
 using DotnetPackaging.Exe.Metadata;
+using DotnetPackaging.Exe.Signing;
 using DotnetPackaging.Publish;
 using DotnetProjectKit;
 using Serilog;
@@ -52,7 +53,7 @@ internal sealed class ExePackagingService
             Maybe<ApplicationInfo>.None,
             Maybe<FileInfo>.None,
             ToMaybe(setupLogo),
-            certificate);
+            certificate.Map(cert => new ExeSigningContext(cert, Logger: logger)));
 
         return Build(request).Bind(container => ToPackage(container, outputName, null));
     }
@@ -68,7 +69,7 @@ internal sealed class ExePackagingService
         Maybe<string> projectName,
         Maybe<ApplicationInfo> applicationInfo,
         Maybe<FileInfo> projectFile = default,
-        Maybe<X509Certificate2> certificate = default)
+        Maybe<ExeSigningContext> signingContext = default)
     {
         var request = new ExePackagingRequest(
             publishDirectory,
@@ -81,7 +82,7 @@ internal sealed class ExePackagingService
             applicationInfo,
             projectFile,
             ToMaybe(setupLogo),
-            certificate);
+            signingContext);
 
         return Build(request).Bind(container => ToPackage(container, outputName, null));
     }
@@ -128,7 +129,7 @@ internal sealed class ExePackagingService
             applicationInfo,
             Maybe<FileInfo>.From(projectFile),
             ToMaybe(setupLogo),
-            certificate);
+            certificate.Map(cert => new ExeSigningContext(cert, Logger: logger)));
 
         var buildResult = await Build(request);
         if (buildResult.IsFailure)
@@ -168,14 +169,14 @@ internal sealed class ExePackagingService
             request.ApplicationInfo,
             setupLogo);
 
-        if (request.Certificate.HasValue)
+        if (request.SigningContext.HasValue)
         {
-            logger.Information("Code signing enabled. All PE files and the final installer will be signed.");
+            logger.Information("Code signing enabled. Unsigned PE files, the embedded uninstaller, and the final installer will be Authenticode-signed.");
         }
 
         async Task<Result<IContainer>> BuildWithStub(IByteSource stubBytes)
         {
-            var buildResult = await SimpleExePacker.Build(stubBytes, request.PublishDirectory, metadata, setupLogo, request.Certificate);
+            var buildResult = await SimpleExePacker.Build(stubBytes, request.PublishDirectory, metadata, setupLogo, request.SigningContext);
             if (buildResult.IsFailure)
             {
                 return Result.Failure<IContainer>(buildResult.Error);
@@ -392,5 +393,5 @@ internal sealed class ExePackagingService
         Maybe<ApplicationInfo> ApplicationInfo,
         Maybe<FileInfo> ProjectFile,
         Maybe<IByteSource> SetupLogo,
-        Maybe<X509Certificate2> Certificate);
+        Maybe<ExeSigningContext> SigningContext);
 }

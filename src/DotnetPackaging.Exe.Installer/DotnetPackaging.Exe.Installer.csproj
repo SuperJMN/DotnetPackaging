@@ -16,6 +16,9 @@
         <Deterministic>false</Deterministic>
     </PropertyGroup>
     <ItemGroup>
+        <InternalsVisibleTo Include="DotnetPackaging.Exe.Tests" />
+    </ItemGroup>
+    <ItemGroup>
         <AvaloniaResource Include="Assets\**" />
     </ItemGroup>
     <ItemGroup>

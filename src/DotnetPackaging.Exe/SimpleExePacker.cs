@@ -26,29 +26,40 @@ internal static class SimpleExePacker
         Maybe<IByteSource> logoBytes,
         Maybe<X509Certificate2> certificate = default)
     {
+        var signingContext = certificate.Map(cert => new ExeSigningContext(cert));
+        return Build(stub, publishDirectory, metadata, logoBytes, signingContext);
+    }
+
+    public static Task<Result<ExeBuildArtifacts>> Build(
+        IByteSource stub,
+        IContainer publishDirectory,
+        InstallerMetadata metadata,
+        Maybe<IByteSource> logoBytes,
+        Maybe<ExeSigningContext> signingContext)
+    {
         return Result.Try(async () =>
         {
             var metadataSource = CreateMetadataSource(metadata);
 
             var uninstallerPayload = await CreateUninstallerPayload(metadataSource, stub);
             var uninstallerRaw = await AppendPayload(stub, uninstallerPayload);
-            var uninstaller = await SignExeIfCertificate(uninstallerRaw, certificate);
+            var uninstaller = await SignExeIfConfigured(uninstallerRaw, signingContext);
 
-            var installerPayload = await CreateInstallerPayload(publishDirectory, metadataSource, uninstaller, logoBytes, certificate);
+            var installerPayload = await CreateInstallerPayload(publishDirectory, metadataSource, uninstaller, logoBytes, signingContext);
             var installerRaw = await AppendPayload(stub, installerPayload);
-            var installer = await SignExeIfCertificate(installerRaw, certificate);
+            var installer = await SignExeIfConfigured(installerRaw, signingContext);
 
             return new ExeBuildArtifacts(installer, uninstaller);
         }, ex => ex.Message);
     }
 
-    private static async Task<IByteSource> SignExeIfCertificate(IByteSource source, Maybe<X509Certificate2> certificate)
+    private static async Task<IByteSource> SignExeIfConfigured(IByteSource source, Maybe<ExeSigningContext> signingContext)
     {
-        if (certificate.HasNoValue)
+        if (signingContext.HasNoValue)
             return source;
 
         var bytes = await ToBytes(source);
-        var result = PeSigner.SignIfPe(bytes, certificate.Value);
+        var result = await PeSigner.SignIfPe(bytes, signingContext.Value);
         if (result.IsFailure)
             throw new InvalidOperationException($"Failed to sign PE: {result.Error}");
 
@@ -60,7 +71,7 @@ internal static class SimpleExePacker
         IByteSource metadata,
         IByteSource uninstaller,
         Maybe<IByteSource> logoBytes,
-        Maybe<X509Certificate2> certificate)
+        Maybe<ExeSigningContext> signingContext)
     {
         var files = publishDirectory
             .ResourcesWithPathsRecursive()
@@ -68,16 +79,21 @@ internal static class SimpleExePacker
                 file => $"Content/{file.FullPath().ToString().Replace('\\', '/')}",
                 file => (IByteSource)file);
 
-        // Sign all PE files in the publish directory before packaging
-        if (certificate.HasValue)
+        // Sign unsigned PE files in the publish directory before packaging,
+        // preserving existing vendor/runtime signatures (e.g. Microsoft .NET runtime DLLs).
+        if (signingContext.HasValue)
         {
             var signedFiles = new Dictionary<string, IByteSource>(files.Count, StringComparer.Ordinal);
             foreach (var file in files)
             {
                 var bytes = await ToBytes(file.Value);
-                var signed = PeSigner.SignIfPe(bytes, certificate.Value);
-                var signedBytes = signed.IsSuccess ? signed.Value : bytes;
-                signedFiles[file.Key] = ByteSource.FromBytes(signedBytes).WithLength(signedBytes.LongLength);
+                var signed = await PeSigner.SignIfUnsignedPe(bytes, signingContext.Value);
+                if (signed.IsFailure)
+                {
+                    throw new InvalidOperationException($"Failed to sign '{file.Key}': {signed.Error}");
+                }
+
+                signedFiles[file.Key] = ByteSource.FromBytes(signed.Value).WithLength(signed.Value.LongLength);
             }
 
             files = signedFiles;

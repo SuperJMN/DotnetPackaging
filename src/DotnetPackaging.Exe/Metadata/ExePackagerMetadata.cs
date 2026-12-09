@@ -18,4 +18,6 @@ public sealed class ExePackagerMetadata
     public Maybe<ApplicationInfo> ApplicationInfo { get; set; } = Maybe<ApplicationInfo>.None;
     public Maybe<string> PfxPath { get; set; } = Maybe<string>.None;
     public Maybe<string> PfxPassword { get; set; } = Maybe<string>.None;
+    public Maybe<string> TimestampUrl { get; set; } = Maybe<string>.None;
+    public bool EnableTimestamp { get; set; } = true;
 }
