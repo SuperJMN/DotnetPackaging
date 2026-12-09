@@ -105,6 +105,8 @@ When `--pfx` is provided for `exe`, DotnetPackaging automatically signs your uns
 
 `msix` also signs automatically (using `--pfx` or a self-signed development certificate by default; add `--for-store --publisher "CN=..."` for Microsoft Store submissions).
 
+See [docs/windows-code-signing.md](docs/windows-code-signing.md) for a full walkthrough, including generating a test certificate, verifying signatures and setting up CI/CD.
+
 ## Package an existing publish folder
 
 Already have `dotnet publish` output? Use `from-directory`.
