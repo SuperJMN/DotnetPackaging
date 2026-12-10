@@ -110,11 +110,11 @@ Notes
 
 Packaging formats: status and details
 - AppImage (Linux)
-  - Status: supported and used. Library: src/DotnetPackaging.AppImage (net8.0).
+  - Status: supported and used. Library: src/DotnetPackaging.AppImage (net10.0).
   - How it works: builds an AppDir from a published app directory, generates AppRun, .desktop and AppStream files, discovers icons, then creates a SquashFS and concatenates the official AppImage runtime.
   - Runtime retrieval: downloads AppImageKit runtime per architecture (x86_64/armhf/aarch64) via RuntimeFactory. No external tools required (no linuxdeploy, no appimagetool).
-  - Icon strategy: automatic discovery under the provided directory; if none, falls back to common names (icon.svg, icon-256.png, icon.png). Optionally writes .DirIcon.
-  - Debugging: set DOTNETPACKAGING_DEBUG=1 to dump intermediate Runtime*.runtime and Image*-Container.sqfs in the temp folder.
+  - Icon strategy: automatic discovery under the provided directory; if none, falls back to common names (icon.svg, icon-512.png, icon-256.png, icon.png). Optionally writes .DirIcon.
+  - Debugging: set DOTNETPACKAGING_VERBOSE=1 (or pass --verbose) for detailed logs; DOTNETPACKAGING_DEBUG=1 is also accepted.
 - Debian .deb (Linux)
   - Status: supported and used. Library: src/DotnetPackaging.Deb.
   - How it works: lays out files under /opt/<package>, generates .desktop under /usr/local/share/applications and a wrapper under /usr/local/bin/<package>.
@@ -126,93 +126,81 @@ Packaging formats: status and details
   - Portability: no auto-generated dependency/provides are emitted, keeping self-contained .NET apps installable across RPM-based distros.
   - Ownership: the package only owns directories under /opt/<package>; system directories (/usr, /usr/bin, etc.) are not owned to avoid conflicts with filesystem packages.
 - MSIX (Windows)
-  - Status: experimental/preview. Library: src/DotnetPackaging.Msix with tests in src/DotnetPackaging.Msix.Tests.
-  - CLI: exposed via msix pack (from directory) and msix from-project (publishes then packs). Assumes a valid AppxManifest.xml and assets are present; metadata generation can be added.
-  - Validation: tests unpack resulting MSIX using makeappx tooling in CI-like conditions.
+  - Status: experimental/preview. Library: src/DotnetPackaging.Msix with tests in test/DotnetPackaging.Msix.Tests.
+  - CLI: exposed via msix from-directory (alias: pack) and msix from-project (publishes then packs). Generates AppxManifest.xml and visual assets automatically when missing, and signs packages in pure .NET (self-signed by default, --pfx for custom cert, --for-store for Store validation).
 - DMG .dmg (macOS)
   - Status: experimental cross-platform builder. Library: src/DotnetPackaging.Dmg.
   - How it works: emits a native HFS+ payload wrapped in UDIF (DMG) format, with optional .app scaffolding if none exists. Root-level adornments like .background, .DS_Store, and .VolumeIcon.icns are preserved at the image root when present.
   - Notes: intended for simple drag-and-drop installs. Embedded default layout files fill only missing pieces when enabled; signing, notarization, and advanced Finder layouts are out of scope for now.
 - Windows EXE (.exe) — preview
-  - Status: preview. Dotnet-only SFX builder. Library: src/DotnetPackaging.Exe. Stub Avalonia: src/DotnetPackaging.Exe.Installer (esqueleto WIP).
-  - How it works: produces a self-extracting installer by concatenating [stub.exe][payload.zip][Int64 length]["DPACKEXE1"]. The payload contains metadata.json and Content/ (publish output). The stub leerá metadata y realizará la instalación.
-  - CLI: exe (desde carpeta publish) y exe from-project (publica y empaqueta). Si omites --stub, el packer descargará automáticamente el stub que corresponda desde GitHub Releases; puedes pasar --stub para forzar uno concreto.
-  - Cross-platform build: el empaquetado (concatenación) funciona desde cualquier SO. El stub se publica por RID (win-x64/win-arm64).
+  - Status: preview. Dotnet-only SFX builder. Library: src/DotnetPackaging.Exe. (The Avalonia Windows installer bootstrap stub lives in its own standalone repository and is downloaded from GitHub Releases by default.)
+  - How it works: produces a self-extracting installer by concatenating [stub.exe][payload.zip][Int64 length]["DPACKEXE1"]. The payload contains metadata.json and Content/ (publish output). Supports pure-.NET Authenticode signing (--pfx, --pfx-password, --timestamp-url).
+  - CLI: exe from-directory and exe from-project. Si omites --stub, el packer descargará automáticamente el stub que corresponda desde GitHub Releases; puedes pasar --stub para forzar uno concreto.
+  - Cross-platform build: el empaquetado (concatenación) y la firma Authenticode funcionan desde cualquier SO. El stub se descarga por RID (win-x64/win-arm64).
   - Defaults: self-contained=true al generar desde proyecto; en hosts no Windows, especifica --arch (x64/arm64) para elegir el stub/target correcto.
 
 CLI tool (dotnet tool)
-- Project: src/DotnetPackaging.Tool (PackAsTool=true, ToolCommandName=dotnetpackaging).
-- Commands available:
-  - appimage: create an AppImage from a directory (typically dotnet publish output). Autodetects executable + architecture; generates metadata and icons.
-  - appimage from-project: publish a .NET project and build an AppImage.
-  - deb: create a .deb from a directory (dotnet publish output). Detects executable; generates metadata, .desktop and wrapper.
-  - deb from-project: publish a .NET project and build a .deb.
-  - rpm: create an .rpm from a directory (dotnet publish output). Fully managed; avoids owning system dirs.
-  - rpm from-project: publish a .NET project and build an .rpm.
-  - msix (experimental): msix pack (from directory) and msix from-project.
-  - dmg (experimental): dmg (from directory) and dmg from-project (publishes then builds a .dmg).
-  - exe (preview): Windows self-extracting installer (.exe) from directory; and exe from-project (publica y empaqueta). Si omites --stub, se descargará el stub apropiado automáticamente.
-- Common options (all commands share a metadata set):
-  - --directory <dir> (required): input directory to package from.
-  - --output <file> (required): output file (.AppImage, .deb, .rpm, .msix, .dmg).
-  - --application-name, --wm-class, --main-category, --additional-categories, --keywords, --comment, --version,
-    --homepage, --license, --screenshot-urls, --summary, --appId, --executable-name, --is-terminal, --icon <path>.
-- Examples (from a published folder):
-  - AppImage (dir): dotnetpackaging appimage --directory /path/to/publish --output /path/out/MyApp.AppImage --application-name "MyApp"
-  - AppImage (project): dotnetpackaging appimage from-project --project /path/to/MyApp.csproj --output /path/out/MyApp.AppImage --application-name "MyApp"
-  - Deb (dir):      dotnetpackaging deb      --directory /path/to/publish --output /path/out/myapp_1.0.0_amd64.deb --application-name "MyApp"
-  - Deb (project):  dotnetpackaging deb from-project --project /path/to/MyApp.csproj --output /path/out/myapp_1.0.0_amd64.deb --application-name "MyApp"
-  - RPM (dir):      dotnetpackaging rpm      --directory /path/to/publish --output /path/out/myapp-1.0.0-1.x86_64.rpm --application-name "MyApp"
-  - RPM (project):  dotnetpackaging rpm from-project --project /path/to/MyApp.csproj --output /path/out/myapp-1.0.0-1.x86_64.rpm --application-name "MyApp"
-  - MSIX (dir, experimental): dotnetpackaging msix pack --directory /path/to/publish --output /path/out/MyApp.msix
-  - MSIX (project, experimental): dotnetpackaging msix from-project --project /path/to/MyApp.csproj --output /path/out/MyApp.msix
-  - DMG (dir, experimental): dotnetpackaging dmg --directory /path/to/publish --output /path/out/MyApp.dmg --application-name "MyApp"
-  - DMG (project, experimental): dotnetpackaging dmg from-project --project /path/to/MyApp.csproj --output /path/out/MyApp.dmg --application-name "MyApp"
-  - EXE (preview, dir): dotnetpackaging exe --directory /path/to/win-x64/publish --output /path/out/Setup.exe --arch x64 --application-name "MyApp" --appId com.example.myapp --version 1.0.0 --vendor "Vendor"
-  - EXE (preview, project): dotnetpackaging exe from-project --project /path/to/MyApp.csproj --arch x64 --output /path/out/Setup.exe --application-name "MyApp" --appId com.example.myapp --version 1.0.0 --vendor "Vendor"
+- Project: src/DotnetPackaging.Tool (PackAsTool=true, ToolCommandName=dotnetpackager).
+- Commands available (canonical subcommands: from-project and from-directory; legacy `<format> --directory` is deprecated):
+  - appimage: from-directory, from-project, appdir, from-appdir.
+  - deb: from-directory, from-project (supports --service systemd options).
+  - rpm: from-directory, from-project (supports --service systemd options).
+  - msix (experimental): from-directory (alias: pack), from-project.
+  - dmg (experimental): from-directory, from-project, verify.
+  - exe (preview): from-directory, from-project (downloads stub automatically unless --stub is provided; supports --pfx Authenticode signing).
+- Examples:
+  - AppImage (dir):     dotnetpackager appimage from-directory --directory /path/to/publish --output /path/out/MyApp.AppImage --application-name "MyApp"
+  - AppImage (project): dotnetpackager appimage from-project --project /path/to/MyApp.csproj --arch x64 --output /path/out/MyApp.AppImage --application-name "MyApp"
+  - Deb (dir):          dotnetpackager deb from-directory --directory /path/to/publish --output /path/out/myapp_1.0.0_amd64.deb --application-name "MyApp"
+  - Deb (project):      dotnetpackager deb from-project --project /path/to/MyApp.csproj --arch x64 --output /path/out/myapp_1.0.0_amd64.deb --application-name "MyApp"
+  - RPM (dir):          dotnetpackager rpm from-directory --directory /path/to/publish --output /path/out/myapp-1.0.0-1.x86_64.rpm --application-name "MyApp"
+  - RPM (project):      dotnetpackager rpm from-project --project /path/to/MyApp.csproj --arch x64 --output /path/out/myapp-1.0.0-1.x86_64.rpm --application-name "MyApp"
+  - MSIX (dir):         dotnetpackager msix from-directory --directory /path/to/publish --output /path/out/MyApp.msix
+  - MSIX (project):     dotnetpackager msix from-project --project /path/to/MyApp.csproj --arch x64 --output /path/out/MyApp.msix --version 1.0.0.0
+  - DMG (dir):          dotnetpackager dmg from-directory --directory /path/to/publish --output /path/out/MyApp.dmg --application-name "MyApp"
+  - DMG (project):      dotnetpackager dmg from-project --project /path/to/MyApp.csproj --arch arm64 --output /path/out/MyApp.dmg --application-name "MyApp"
+  - EXE (dir):          dotnetpackager exe from-directory --directory /path/to/win-x64/publish --output /path/out/Setup.exe --arch x64 --application-name "MyApp" --appId com.example.myapp --version 1.0.0 --vendor "Vendor"
+  - EXE (project):      dotnetpackager exe from-project --project /path/to/MyApp.csproj --arch x64 --output /path/out/Setup.exe --application-name "MyApp" --appId com.example.myapp --version 1.0.0 --vendor "Vendor"
 
 Tests
-- AppImage tests (test/DotnetPackaging.AppImage.Tests):
-  - CreateAppImage validates building from containers and saving bytes.
-  - SquashFS tests ensure filesystem construction integrity.
-- Deb tests (test/DotnetPackaging.Deb.Tests):
-  - Integration tests covering metadata and tar entries layout.
-- MSIX tests (src/DotnetPackaging.Msix.Tests):
-  - Validate building MSIX and unpacking with makeappx to assert structure.
-- EXE tests (test/DotnetPackaging.Exe.Tests):
-  - Validate metadata zip creation and concatenation format; basic install path resolution.
-- Gaps / TODOs:
-  - Add CLI end-to-end tests (invocation of dotnetpackaging appimage/deb/rpm/exe on temp publishes and validating outputs).
-  - Integrate dotnet test into azure-pipelines.yml.
-  - Improve EXE installer UI and add Windows E2E tests.
+- test/DotnetPackaging.AppImage.Tests: AppImage and SquashFS tests.
+- test/DotnetPackaging.Deb.Tests: DEB metadata and tar/ar layout tests.
+- test/DotnetPackaging.Rpm.Tests: managed RPM writer and layout tests.
+- test/DotnetPackaging.Dmg.Tests & test/DotnetPackaging.Hfs.Tests: DMG/UDIF and HFS+ tests.
+- test/DotnetPackaging.Msix.Tests: MSIX packaging and signing tests.
+- test/DotnetPackaging.Exe.Tests: EXE metadata, concatenation, and Authenticode signing tests.
+- test/DotnetPackaging.E2E.Tests: end-to-end packaging tests.
 
 Developer workflow tips
 - Publish input
-  - AppImage/Deb/RPM/MSIX consume a folder produced by dotnet publish. from-project subcommands invoke a minimal publisher and reuse the same pipelines.
+  - AppImage/Deb/RPM/MSIX/DMG/EXE consume a folder produced by dotnet publish. from-project subcommands invoke DotnetPublisher + ProjectPackagingContext and reuse the same pipelines.
   - For AppImage, ensure an ELF executable is present (self-contained single-file publish is acceptable). If not specified, the first eligible ELF is chosen.
 - RID/self-contained
   - from-project defaults:
-    - rpm/deb/appimage: self-contained=true by default. Architecture is optional; if necesitas cross-publish, pasa --arch (x64/arm64) y se mapeara al RID correspondiente.
-    - msix: self-contained=false by default. Architecture is optional; pasa --arch cuando cross-publishing (x64/arm64).
-    - dmg: requires --arch (x64 o arm64). Host RID inference is intentionally not used to avoid producing non-mac binaries when running on Linux/Windows.
+    - All formats publish self-contained=true and Configuration=Release by default.
+    - rpm/deb/appimage: auto-detect CPU architecture on Linux; pass --arch (x64/arm64) when cross-publishing.
+    - msix/exe: pass --arch (x64/arm64) when cross-publishing on non-Windows hosts.
+    - dmg: requires --arch (x64 or arm64) on non-macOS hosts; --single-file defaults to true.
 - RPM prerequisites
   - No external tooling required.
   - The RPM builder emits no auto-deps/provides, keeping self-contained .NET apps portable across distros.
   - The package does not own system directories; only /opt/<package> and files explicitly installed (wrapper under /usr/bin and .desktop in /usr/share/applications).
 - Icon handling
-  - The CLI and libraries attempt to discover icons automatically. You can override via --icon or supply common names in the root (icon.svg, icon-256.png, icon.png).
+  - The CLI and libraries attempt to discover icons automatically. You can override via --icon or supply common names in the root (icon.svg, icon-512.png, icon-256.png, icon.png; plus .icns for DMG).
 - Debug
-  - Set DOTNETPACKAGING_DEBUG=1 to dump AppImage intermediate artifacts (runtime + squashfs).
+  - Pass --verbose / -v or set DOTNETPACKAGING_VERBOSE=1 (DOTNETPACKAGING_DEBUG=1 also supported).
 
 Repository map (relevant)
+- src/DotnetPackaging: core options, ProjectPackagingContext, DotnetPublisher, icon discovery, Authenticode signing.
 - src/DotnetPackaging.AppImage: AppImage packager + runtime/squashfs internals.
 - src/DotnetPackaging.Deb: Debian packager + tar/ar internals.
 - src/DotnetPackaging.Rpm: RPM packaging (layout builder and managed RPM writer).
-- src/DotnetPackaging.Msix: MSIX packaging (builder and helpers).
-- src/DotnetPackaging.Exe: Windows SFX packer (concatenation and metadata).
-- src/DotnetPackaging.Exe.Installer: Avalonia stub installer.
-- src/DotnetPackaging.Tool: CLI (dotnet tool) with commands appimage, deb, rpm, msix, exe.
-- test/*: AppImage and Deb tests; src/DotnetPackaging.Msix.Tests for MSIX; test/DotnetPackaging.Exe.Tests for EXE packaging.
+- src/DotnetPackaging.Dmg, src/DotnetPackaging.Dmg.Hfs, src/DotnetPackaging.Dmg.Udif, src/DotnetPackaging.Dmg.MachO: macOS DMG/HFS+/UDIF builders.
+- src/DotnetPackaging.Msix: MSIX packaging (manifest, assets, builder, signing).
+- src/DotnetPackaging.Exe: Windows SFX packer (concatenation, metadata, Authenticode signing).
+- src/DotnetPackaging.Tool: CLI (dotnet tool, command name `dotnetpackager`) with commands appimage, deb, rpm, dmg, msix, exe.
+- docs/* & llms.txt: user documentation (CLI reference, C# library guide, CI/CD guide, Windows code signing) and LLM quick reference.
+- test/*: unit, integration, and E2E test suites for all formats.
 
 Resumen de cambios recientes
 - RPM ahora se genera de forma totalmente administrada (lead/header/payload cpio+gzip), sin rpmbuild.

@@ -8,23 +8,21 @@ Package your .NET app into the formats people actually install: AppImage, DEB, R
 
 Use it however it fits your workflow:
 
-- **CLI:** install `DotnetPackaging.Tool` and run `dotnetpackager` from your terminal or CI.
+- **CLI:** install `DotnetPackaging.Tool` and run `dotnetpackager` from your terminal, CI runner, or AI coding agent.
 - **Libraries:** reference the NuGet packages directly and build packaging into your own tools.
 
-The nice part: the packagers are pure .NET. You can create Linux packages, Windows installers and even macOS DMGs from Windows, macOS, Linux or a CI runner without collecting a different native toolchain for every format.
+The nice part: the packagers are pure .NET. You can create Linux packages, Authenticode-signed Windows installers, and even macOS DMGs from Linux, Windows, or macOS without collecting a different native toolchain for every format.
 
 ## Supported formats
 
-| Output | Great for | Status |
-|---|---|---|
-| `.AppImage` | Portable Linux desktop apps | Supported |
-| `.deb` | Debian, Ubuntu, Mint, Raspberry Pi OS | Supported |
-| `.rpm` | Fedora, openSUSE, RHEL-like distros | Supported |
-| `.dmg` | macOS drag-and-drop installers | Experimental |
-| `.msix` | Windows app packages | Experimental |
-| `.exe` | Windows self-extracting installers | Preview |
-
-DEB and RPM can also package Linux services with `--service`, so backend apps are covered too.
+| Output | Great for | Highlights | Status |
+|---|---|---|---|
+| `.AppImage` | Portable Linux desktop apps | Pure-.NET SquashFS + AppImage runtime, no `appimagetool` | Supported |
+| `.deb` | Debian, Ubuntu, Mint, Raspberry Pi OS | Pure-.NET `ar`/`tar`, desktop apps & `systemd` services | Supported |
+| `.rpm` | Fedora, openSUSE, RHEL-like distros | Pure-.NET RPM writer, desktop apps & `systemd` services | Supported |
+| `.dmg` | macOS drag-and-drop installers | Pure-.NET HFS+ & UDIF, auto `.app` bundle, no Mac needed | Experimental |
+| `.msix` | Windows app packages & Microsoft Store | Auto manifest/assets + pure-.NET signing (`--for-store`) | Experimental |
+| `.exe` | Windows self-extracting installers | GUI installer + uninstaller + pure-.NET Authenticode signing | Preview |
 
 ## Install the CLI
 
@@ -32,9 +30,21 @@ DEB and RPM can also package Linux services with `--service`, so backend apps ar
 dotnet tool install --global DotnetPackaging.Tool
 ```
 
+For reproducible team or CI setups, install it as a local tool manifest:
+
+```bash
+dotnet new tool-manifest
+dotnet tool install DotnetPackaging.Tool
+dotnet tool run dotnetpackager -- --help
+```
+
+> **Note:** The NuGet tool package is `DotnetPackaging.Tool`, and the CLI command is `dotnetpackager`.
+
 ## Package a project
 
-Point `dotnetpackager` at a `.csproj` and it will publish and package the app in one go.
+Point `dotnetpackager` at a `.csproj` and it reads your project metadata and icons, runs `dotnet publish`, and packages the app in one go.
+
+### Linux desktop apps (AppImage, DEB, RPM)
 
 ```bash
 dotnetpackager appimage from-project \
@@ -43,11 +53,7 @@ dotnetpackager appimage from-project \
   --output ./artifacts/MyApp.AppImage \
   --application-name "My App" \
   --version 1.0.0
-```
 
-The same shape works for the other package types:
-
-```bash
 dotnetpackager deb from-project \
   --project ./src/MyApp/MyApp.csproj \
   --arch x64 \
@@ -63,21 +69,41 @@ dotnetpackager rpm from-project \
   --version 1.0.0
 ```
 
-And yes, DMGs are just as straightforward:
+### Linux services (`systemd`)
+
+DEB and RPM can package background workers, web APIs, and daemons as `systemd` services with `--service`:
+
+```bash
+dotnetpackager deb from-project \
+  --project ./src/MyWorker/MyWorker.csproj \
+  --arch x64 \
+  --output ./artifacts/myworker_1.0.0_amd64.deb \
+  --version 1.0.0 \
+  --service \
+  --service-type notify \
+  --service-restart always \
+  --service-user myworker \
+  --service-environment DOTNET_ENVIRONMENT=Production
+```
+
+### macOS DMG
+
+Pass `--arch` (`arm64` for Apple Silicon or `x64` for Intel). DotnetPackaging generates the `.app` bundle and `/Applications` symlink automatically:
 
 ```bash
 dotnetpackager dmg from-project \
   --project ./src/MyApp/MyApp.csproj \
   --arch arm64 \
-  --output ./artifacts/MyApp.dmg \
+  --output ./artifacts/MyApp-arm64.dmg \
   --application-name "My App" \
   --appId com.example.myapp \
   --version 1.0.0
 ```
 
-Windows installers follow the same pattern:
+### Windows EXE installer & MSIX
 
 ```bash
+# Windows self-extracting EXE installer
 dotnetpackager exe from-project \
   --project ./src/MyApp/MyApp.csproj \
   --arch x64 \
@@ -86,11 +112,20 @@ dotnetpackager exe from-project \
   --appId com.example.myapp \
   --vendor "Example Co." \
   --version 1.0.0
+
+# Windows MSIX package (4-part version x.y.z.w; auto self-signed for dev/sideloading)
+dotnetpackager msix from-project \
+  --project ./src/MyApp/MyApp.csproj \
+  --arch x64 \
+  --output ./artifacts/MyApp.msix \
+  --application-name "My App" \
+  --appId com.example.myapp \
+  --version 1.0.0.0
 ```
 
 ### Signing Windows packages
 
-Pass `--pfx` (and `--pfx-password` if needed) to sign Windows packages without external native tools like `signtool`:
+Pass `--pfx` (and `--pfx-password` if needed) to sign Windows packages from Linux, macOS, or Windows without `signtool`:
 
 ```bash
 dotnetpackager exe from-project \
@@ -105,15 +140,19 @@ dotnetpackager exe from-project \
   --pfx-password "$PFX_PASSWORD"
 ```
 
-When `--pfx` is provided for `exe`, DotnetPackaging automatically signs your unsigned app binaries, the embedded uninstaller and the final installer with Authenticode SHA-256 and adds an RFC 3161 timestamp (customizable with `--timestamp-url`, or `--timestamp-url none` to disable). Pre-signed runtime/vendor DLLs keep their original signatures.
+When `--pfx` is provided for `exe`, DotnetPackaging automatically signs your unsigned app binaries, the embedded uninstaller, and the final installer with Authenticode SHA-256 and adds an RFC 3161 timestamp (customizable with `--timestamp-url`, or `--timestamp-url none` to disable). Pre-signed runtime/vendor DLLs keep their original signatures.
 
 `msix` also signs automatically (using `--pfx` or a self-signed development certificate by default; add `--for-store --publisher "CN=..."` for Microsoft Store submissions).
 
-See [docs/windows-code-signing.md](docs/windows-code-signing.md) for a full walkthrough, including generating a test certificate, verifying signatures and setting up CI/CD.
+See [docs/windows-code-signing.md](docs/windows-code-signing.md) for a full walkthrough, including generating a test certificate, verifying signatures, and setting up CI/CD.
+
+## Automatic metadata & icon discovery
+
+With `from-project`, you only need to pass flags when you want to override what is already in your `.csproj`. DotnetPackaging automatically reads `AssemblyName`, `Product`/`Title`, `Version`, `Description`, `Authors`, `Company`, `PackageLicenseExpression`, `PackageProjectUrl`/`RepositoryUrl`, `OutputType`, and project icons (`icon.png`, `icon.svg`, `icon.icns`, etc.).
 
 ## Package an existing publish folder
 
-Already have `dotnet publish` output? Use `from-directory`.
+Already have `dotnet publish` output (or want to publish once and produce multiple Linux formats)? Use `from-directory`:
 
 ```bash
 dotnet publish ./src/MyApp/MyApp.csproj -c Release -r linux-x64 --self-contained -o ./publish/MyApp
@@ -125,11 +164,11 @@ dotnetpackager appimage from-directory \
   --version 1.0.0
 ```
 
-Swap `appimage` for `deb`, `rpm`, `dmg`, `msix` or `exe` when you want a different artifact.
+Swap `appimage` for `deb`, `rpm`, `dmg`, `msix`, or `exe` when you want a different artifact.
 
-## Use it as a library
+## Use it as a C# library
 
-The CLI is built on the same NuGet packages you can use in your own automation:
+The CLI is built on the same NuGet packages you can use in your own build tools and automation:
 
 - `DotnetPackaging`
 - `DotnetPackaging.AppImage`
@@ -139,7 +178,22 @@ The CLI is built on the same NuGet packages you can use in your own automation:
 - `DotnetPackaging.Msix`
 - `DotnetPackaging.Exe`
 
-Small example:
+Publish and package directly from a `.csproj`:
+
+```csharp
+using DotnetPackaging.Deb;
+
+var result = await new DebPackager().PackProject(
+    "./src/MyApp/MyApp.csproj",
+    "./artifacts/myapp_1.0.0_amd64.deb",
+    options => options
+        .WithName("My App")
+        .WithVersion("1.0.0")
+        .WithSummary("A friendly .NET app"),
+    publish => publish.Rid = "linux-x64");
+```
+
+Or package an already-published directory:
 
 ```csharp
 using System.IO.Abstractions;
@@ -161,7 +215,19 @@ var result = await new DebPackager()
     .Bind(package => package.WriteTo("./artifacts/myapp_1.0.0_amd64.deb"));
 ```
 
-That is the basic idea everywhere: give DotnetPackaging a published app plus metadata, get back a package you can save, upload or release.
+See [docs/library-guide.md](docs/library-guide.md) for all formats, `ProjectPackagingContext` (publish once, pack multiple formats), services, and signing in C#.
+
+## Using DotnetPackaging with AI coding agents
+
+DotnetPackaging provides a deterministic, single-command CLI so coding agents (Claude Code, Codex, Copilot, Cursor, etc.) do not have to maintain fragile multi-OS CI scripts. Point your agent at [`llms.txt`](llms.txt) for a concise, machine-friendly reference of every command, default, and cross-platform rule.
+
+## Documentation
+
+- [CLI Reference](docs/cli-reference.md) — every command, subcommand, flag, default, and troubleshooting tip.
+- [C# Library Guide](docs/library-guide.md) — `PackProject`, shared-publish `ProjectPackagingContext`, `from-directory`, services, and signing.
+- [CI/CD Guide](docs/ci-cd.md) — GitHub Actions workflow packaging Linux, macOS, and Windows from a single `ubuntu-latest` runner.
+- [Windows Code Signing](docs/windows-code-signing.md) — pure-.NET Authenticode signing, RFC 3161 timestamping, test certificates, and Microsoft Store MSIX.
+- [`llms.txt`](llms.txt) — concise quick reference for AI coding agents and LLMs.
 
 ## License
 
