@@ -1,0 +1,287 @@
+# CLI Reference (`dotnetpackager`)
+
+`DotnetPackaging.Tool` installs the `dotnetpackager` command-line tool for creating Linux, macOS, and Windows installers directly in pure .NET.
+
+## Installation
+
+### Global tool
+
+```bash
+dotnet tool install --global DotnetPackaging.Tool
+```
+
+Update later:
+
+```bash
+dotnet tool update --global DotnetPackaging.Tool
+```
+
+### Local tool manifest (recommended for teams and CI)
+
+```bash
+dotnet new tool-manifest
+dotnet tool install DotnetPackaging.Tool
+dotnet tool run dotnetpackager -- --help
+```
+
+## Command structure
+
+Every packaging format follows the same two canonical workflows:
+
+- `dotnetpackager <format> from-project --project <MyApp.csproj> --output <path> [options]`
+  Reads metadata and icons from the `.csproj`, runs `dotnet publish`, and creates the package.
+- `dotnetpackager <format> from-directory --directory <publish-dir> --output <path> [options]`
+  Creates the package from an already-published directory.
+
+Supported `<format>` commands: `appimage`, `deb`, `rpm`, `dmg`, `msix`, `exe`.
+
+> **Note:** Calling `dotnetpackager <format> --directory ...` without `from-directory` is deprecated and prints a warning. Always use `from-project` or `from-directory`.
+
+## Global options and environment variables
+
+| Option / Env var | Description |
+|---|---|
+| `--verbose`, `-v`, `--debug`, `-d` | Enable verbose debug logging (recursive across all subcommands). |
+| `DOTNETPACKAGING_VERBOSE=1` | Enable verbose logging via environment variable (`1`, `true`, or `yes`). |
+| `--help`, `-h` | Show help for any command or subcommand. |
+| `--version` | Show installed tool version. |
+
+On failure, `dotnetpackager` prints extracted build or packaging errors to stderr and exits with a non-zero status code (`1`).
+
+## Common `from-project` options
+
+Available on `appimage`, `deb`, `rpm`, `dmg`, `msix`, and `exe` `from-project` subcommands:
+
+| Option | Required | Default | Description |
+|---|---|---|---|
+| `--project <path>` | Yes | — | Path to the `.csproj` file. |
+| `--output <path>` | Yes | — | Destination path for the generated package. |
+| `--arch <arch>` | Conditional | Host CPU (`x64`/`arm64`) on matching OS | Target architecture: `x64` (or `amd64`) or `arm64`. **Always pass `--arch` when cross-packaging** (required for `dmg` on non-macOS hosts). |
+| `--configuration <cfg>` | No | `Release` | Build configuration passed to `dotnet publish`. |
+| `--single-file` | No | `true` for `dmg`, `false` for others | Publish as a single-file executable. |
+| `--trimmed` | No | `false` | Enable IL trimming during publish. |
+
+All `from-project` subcommands publish self-contained by default (`--self-contained` exists as a deprecated compatibility flag).
+
+## Common metadata options
+
+Used by `appimage`, `deb`, `rpm`, `dmg`, and `exe` (`msix` has its own specialized option set listed below):
+
+| Option | Aliases | Description |
+|---|---|---|
+| `--application-name <name>` | `--productName`, `--appName` | Human-readable application display name. |
+| `--appId <id>` | — | Reverse-DNS application ID (e.g., `com.example.myapp`). |
+| `--version <ver>` | — | Application version (e.g., `1.0.0`). |
+| `--vendor <name>` | `--company` | Vendor or publisher name. |
+| `--summary <text>` | — | Short one-line summary (without trailing period). |
+| `--comment <text>` | — | Longer description / desktop entry comment. |
+| `--homepage <uri>` | — | Application website URL. |
+| `--license <spdx>` | — | License identifier (e.g., `MIT`, `Apache-2.0`). |
+| `--icon <path>` | — | Path to the application icon (`.png`, `.svg`, or `.icns` depending on format). |
+| `--executable-name <name>` | — | Main executable filename inside the publish directory (auto-detected if omitted). |
+| `--is-terminal` | — | Mark as a terminal/console application (`.desktop` `Terminal=true`). |
+| `--wm-class <class>` | — | Linux desktop `StartupWMClass`. |
+| `--main-category <cat>` | — | Freedesktop main category: `AudioVideo`, `Audio`, `Video`, `Development`, `Education`, `Game`, `Graphics`, `Network`, `Office`, `Settings`, `Utility`. |
+| `--additional-categories <cats...>` | — | One or more additional Freedesktop categories. |
+| `--keywords <words...>` | — | Search keywords for Linux desktop launchers. |
+| `--screenshot-urls <urls...>` | — | Screenshot URLs for AppStream metadata. |
+
+## Automatic metadata and icon discovery
+
+When using `from-project`, DotnetPackaging automatically reads your `.csproj` and infers defaults whenever CLI flags are omitted:
+
+| Package field | Inferred from `.csproj` |
+|---|---|
+| Display name | `Product` / `Title` / `AssemblyName` |
+| App ID | `PackageId` / `AssemblyName` |
+| Version | `Version` |
+| Description / Comment | `Description` |
+| Maintainer | `Authors` |
+| Vendor / Company | `Company` |
+| License | `PackageLicenseExpression` |
+| Homepage / URL | `PackageProjectUrl` or `RepositoryUrl` |
+| Executable name | `AssemblyName` or `.csproj` filename |
+| Terminal mode | `OutputType == Exe` |
+| Icon | Project icon assets or common root filenames (`icon.svg`, `icon-512.png`, `icon-256.png`, `icon.png`, and for DMG also `icon.icns`, `app.icns`, `AppIcon.icns` in project root or `Assets/`) |
+
+CLI flags always override inferred values.
+
+---
+
+## Format-specific reference
+
+### `appimage` (Linux portable AppImage)
+
+Subcommands:
+- `dotnetpackager appimage from-project`
+- `dotnetpackager appimage from-directory`
+- `dotnetpackager appimage appdir --directory <publish-dir> --output-dir <appdir>` — generate an AppDir without packing `.AppImage`.
+- `dotnetpackager appimage from-appdir --directory <appdir> --output <file.AppImage> [--executable-relative-path usr/bin/MyApp]` — pack an existing AppDir.
+
+Downloads the official AppImageKit runtime for the target architecture automatically (no `linuxdeploy` or `appimagetool` required).
+
+```bash
+dotnetpackager appimage from-project \
+  --project ./src/MyApp/MyApp.csproj \
+  --arch x64 \
+  --output ./artifacts/MyApp.AppImage \
+  --application-name "My App" \
+  --version 1.0.0
+```
+
+---
+
+### `deb` and `rpm` (Linux packages & systemd services)
+
+Subcommands:
+- `dotnetpackager deb from-project` / `dotnetpackager deb from-directory`
+- `dotnetpackager rpm from-project` / `dotnetpackager rpm from-directory`
+
+Both are 100% managed .NET implementations (no `dpkg-deb` or `rpmbuild` required). Applications are installed under `/opt/<package>` with launcher wrappers and `.desktop` entries (or systemd unit files when `--service` is enabled). RPM packages intentionally do not own system directories such as `/usr` or `/usr/bin` to avoid filesystem conflicts on Fedora/RHEL/openSUSE.
+
+#### Systemd service options (`deb` and `rpm`)
+
+| Option | Default | Description |
+|---|---|---|
+| `--service` | `false` | Package as a `systemd` service/daemon instead of a desktop app. |
+| `--service-type <type>` | `simple` | `systemd` service type: `simple`, `notify`, `forking`, `oneshot`, `idle`. |
+| `--service-restart <policy>` | `on-failure` | Restart policy: `on-failure`, `always`, `no`, `on-abnormal`, `on-abort`, `on-watchdog`. |
+| `--service-user <user>` | — | Linux user account that runs the service. |
+| `--service-environment <K=V...>` | — | One or more environment variables (e.g., `DOTNET_ENVIRONMENT=Production`). |
+
+```bash
+dotnetpackager deb from-project \
+  --project ./src/MyWorker/MyWorker.csproj \
+  --arch x64 \
+  --output ./artifacts/myworker_1.0.0_amd64.deb \
+  --version 1.0.0 \
+  --service \
+  --service-type notify \
+  --service-restart always \
+  --service-user myworker \
+  --service-environment DOTNET_ENVIRONMENT=Production ASPNETCORE_URLS=http://+:5000
+```
+
+---
+
+### `dmg` (macOS disk image)
+
+Subcommands:
+- `dotnetpackager dmg from-project`
+- `dotnetpackager dmg from-directory`
+- `dotnetpackager dmg verify --file <path.dmg>` — validate that a `.dmg` has a macOS-compatible layout.
+
+Builds a native HFS+ volume wrapped in UDIF (`.dmg`) format completely in .NET, automatically generating a `.app` bundle and `/Applications` symlink if your input directory does not already contain one. Preserves user-supplied root adornments (`.background`, `.DS_Store`, `.VolumeIcon.icns`).
+
+| Extra option | Default | Description |
+|---|---|---|
+| `--compress` | `true` | Compress the DMG payload (`from-project`). |
+| `--with-default-layout` | `true` | Fill missing Finder layout files with embedded defaults while preserving custom adornments. |
+| `--info-plist <path>` | Auto-generated or project `Info.plist` | Path to a custom `Info.plist` to embed in the `.app` bundle. |
+
+> **Important:** `--arch` (`x64` or `arm64`) is **required** when running `dmg from-project` on Linux or Windows. `--single-file` defaults to `true`.
+
+```bash
+dotnetpackager dmg from-project \
+  --project ./src/MyApp/MyApp.csproj \
+  --arch arm64 \
+  --output ./artifacts/MyApp-arm64.dmg \
+  --application-name "My App" \
+  --appId com.example.myapp \
+  --version 1.0.0
+```
+
+---
+
+### `exe` (Windows self-extracting installer)
+
+Subcommands:
+- `dotnetpackager exe from-project`
+- `dotnetpackager exe from-directory`
+
+Produces a self-extracting Windows installer containing an interactive wizard, your application payload, and an embedded uninstaller. If `--stub` is omitted, the matching architecture stub (`win-x64` or `win-arm64`) is downloaded automatically from GitHub Releases.
+
+| Extra option | Default | Description |
+|---|---|---|
+| `--stub <path>` | Auto-downloaded | Path to a prebuilt Windows installer stub `.exe` (useful for air-gapped environments). |
+| `--setup-logo <path>` | Auto-discovered | Custom logo image shown in the installer and uninstaller wizards. |
+| `--pfx <path>` | — | PKCS#12 (`.pfx`) certificate for pure-.NET Authenticode signing (works on Linux/macOS/Windows). |
+| `--pfx-password <pwd>` | — | Password for `--pfx`. |
+| `--timestamp-url <url>` | `http://timestamp.digicert.com` | RFC 3161 timestamp server URL when signing. Pass `none` to disable timestamping. |
+
+See [Windows Code Signing](windows-code-signing.md) for signing details, test certificates, and CI setup.
+
+```bash
+dotnetpackager exe from-project \
+  --project ./src/MyApp/MyApp.csproj \
+  --arch x64 \
+  --output ./artifacts/MyAppSetup.exe \
+  --application-name "My App" \
+  --appId com.example.myapp \
+  --vendor "Example Co." \
+  --version 1.0.0 \
+  --pfx ./cert.pfx \
+  --pfx-password "$PFX_PASSWORD"
+```
+
+---
+
+### `msix` (Windows App Package / Microsoft Store)
+
+Subcommands:
+- `dotnetpackager msix from-project`
+- `dotnetpackager msix from-directory` (alias: `pack`)
+
+Generates `AppxManifest.xml` and visual assets automatically when they are not already present in the input directory, and signs the resulting `.msix` package in pure .NET.
+
+| Option | Default | Description |
+|---|---|---|
+| `--application-name <name>` | — | Display name of the application. |
+| `--appId <id>` | — | Package identity name (e.g., `com.example.myapp`). |
+| `--version <x.y.z.w>` | — | 4-part MSIX version (e.g., `1.0.0.0`). |
+| `--publisher <dn>` | `CN=DeveloperPackage` | Publisher distinguished name (e.g., `CN=YourName` or Partner Center `CN=GUID`). Required with `--for-store`. |
+| `--publisher-display-name <name>` | Derived from `--publisher` | Publisher display name shown to users. |
+| `--executable-name <name>` | Auto-detected | Main executable filename (e.g., `MyApp.exe`). |
+| `--description <text>` | — | Application description. |
+| `--icon <path>` | — | Source PNG icon used to generate required MSIX visual assets. |
+| `--arch <arch>` | — | Processor architecture (`x64`, `x86`, `arm64`). |
+| `--background-color <color>` | `transparent` | Tile background color. |
+| `--sign` | `true` | Sign the package (`--sign false` skips signing). |
+| `--pfx <path>` | Auto self-signed | Custom `.pfx` certificate for signing. |
+| `--pfx-password <pwd>` | — | Password for `--pfx`. |
+| `--for-store` | `false` | Validate Microsoft Store readiness (requires explicit non-default `--publisher`). |
+
+```bash
+# Development / sideloading build (auto self-signed)
+dotnetpackager msix from-project \
+  --project ./src/MyApp/MyApp.csproj \
+  --arch x64 \
+  --output ./artifacts/MyApp.msix \
+  --application-name "My App" \
+  --appId com.example.myapp \
+  --version 1.0.0.0
+
+# Microsoft Store submission build
+dotnetpackager msix from-project \
+  --project ./src/MyApp/MyApp.csproj \
+  --arch x64 \
+  --output ./artifacts/MyApp-Store.msix \
+  --application-name "My App" \
+  --appId com.example.myapp \
+  --version 1.0.0.0 \
+  --for-store \
+  --publisher "CN=YOUR-PARTNER-CENTER-PUBLISHER-ID"
+```
+
+---
+
+## Troubleshooting
+
+| Symptom | Cause & fix |
+|---|---|
+| `dotnetpackaging: command not found` | The command name is **`dotnetpackager`** (package ID is `DotnetPackaging.Tool`). |
+| `--arch is required when building ... on non-... hosts` | Pass `--arch x64` or `--arch arm64` explicitly when cross-packaging. |
+| Deprecation warning about `--directory` | Use `dotnetpackager <format> from-directory --directory ...` instead of `dotnetpackager <format> --directory ...`. |
+| Publish fails with unclear reason | Re-run with `--verbose` (or `DOTNETPACKAGING_VERBOSE=1`) to view full publish diagnostics. |
+| Timestamping fails in offline build (`exe --pfx`) | Pass `--timestamp-url none` for offline/local builds. |
+| `--for-store` rejected in `msix` | Supply your actual Partner Center publisher identity with `--publisher "CN=..."`. |

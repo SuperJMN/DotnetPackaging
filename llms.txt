@@ -1,0 +1,95 @@
+# DotnetPackaging
+
+> Pure-.NET packaging CLI (`dotnetpackager`) and NuGet libraries that turn .NET applications into `.AppImage`, `.deb`, `.rpm`, `.dmg`, `.msix`, and Authenticode-signed `.exe` installers from Linux, Windows, or macOS without native packaging toolchains (`dpkg-deb`, `rpmbuild`, `hdiutil`, `appimagetool`, `signtool`).
+
+## Install
+
+Global CLI tool (package ID is `DotnetPackaging.Tool`, executable command is `dotnetpackager`):
+
+```bash
+dotnet tool install --global DotnetPackaging.Tool
+```
+
+Local tool manifest (recommended for CI reproducibility):
+
+```bash
+dotnet new tool-manifest
+dotnet tool install DotnetPackaging.Tool
+dotnet tool run dotnetpackager -- --help
+```
+
+## Critical Rules for Agents
+
+1. **Command name:** Always invoke `dotnetpackager` (never `dotnetpackaging`).
+2. **Canonical subcommands:** Always use `from-project` (publishes a `.csproj` and packs) or `from-directory` (packs an existing `dotnet publish` folder). Never use the deprecated `dotnetpackager <format> --directory ...` form without `from-directory`.
+3. **Architecture (`--arch`):** Always pass `--arch x64` or `--arch arm64` explicitly when cross-packaging. Accepted values: `x64` (`amd64`), `arm64`.
+   - `dmg from-project` and `exe from-directory` **require** `--arch` when running on a non-target OS.
+   - `deb`, `rpm`, `appimage`, `msix`, `exe` `from-project` map `--arch` to the target platform RID (`linux-*`, `win-*`, `osx-*`) and publish self-contained (`Release`) by default.
+4. **MSIX version format:** MSIX requires a 4-part version (`x.y.z.w`, e.g. `1.0.0.0`). Passing `--for-store` requires `--publisher "CN=..."` from Microsoft Partner Center.
+5. **EXE stub download:** `exe` downloads the matching prebuilt Windows stub from GitHub Releases automatically unless `--stub <path>` is passed (requires outbound HTTPS access on first run).
+6. **Windows code signing (`--pfx`):** Works on Linux, macOS, and Windows without `signtool`.
+   - For `exe`: passing `--pfx <file>` (and `--pfx-password <pwd>`) signs unsigned app binaries, the embedded uninstaller, and the final installer with SHA-256 Authenticode + RFC 3161 timestamp (`http://timestamp.digicert.com` by default; override with `--timestamp-url <url>` or disable with `--timestamp-url none`).
+   - For `msix`: signing is enabled by default (`--sign true`) with a temporary self-signed certificate unless `--pfx` is provided; pass `--sign false` to skip signing.
+7. **Automatic metadata & icon discovery:** `from-project` reads `AssemblyName`, `Product`/`Title`, `Version`, `Description`, `Authors`, `Company`, `PackageLicenseExpression`, `PackageProjectUrl`/`RepositoryUrl`, `OutputType`, and project icons from `.csproj`. Only pass metadata flags when overriding inferred values.
+8. **Diagnostics:** Add `--verbose` (or `-v`, or `DOTNETPACKAGING_VERBOSE=1`) to inspect publish errors and packaging details. Non-zero exit code indicates failure.
+
+## CLI Command Quick Reference
+
+### Package directly from a `.csproj` (`from-project`)
+
+```bash
+# Linux AppImage
+dotnetpackager appimage from-project --project ./src/MyApp/MyApp.csproj --arch x64 --output ./artifacts/MyApp.AppImage
+
+# Debian / Ubuntu .deb
+dotnetpackager deb from-project --project ./src/MyApp/MyApp.csproj --arch x64 --output ./artifacts/myapp_1.0.0_amd64.deb
+
+# Fedora / RHEL / openSUSE .rpm
+dotnetpackager rpm from-project --project ./src/MyApp/MyApp.csproj --arch x64 --output ./artifacts/myapp-1.0.0-1.x86_64.rpm
+
+# Linux systemd service (.deb or .rpm)
+dotnetpackager deb from-project --project ./src/MyService/MyService.csproj --arch x64 --output ./artifacts/myservice_1.0.0_amd64.deb --service --service-type notify --service-restart always --service-user myservice --service-environment DOTNET_ENVIRONMENT=Production
+
+# macOS .dmg (builds .app bundle automatically; --single-file defaults to true)
+dotnetpackager dmg from-project --project ./src/MyApp/MyApp.csproj --arch arm64 --output ./artifacts/MyApp.dmg --application-name "My App" --appId com.example.myapp --version 1.0.0
+
+# Windows self-extracting .exe installer (optional --pfx for Authenticode signing)
+dotnetpackager exe from-project --project ./src/MyApp/MyApp.csproj --arch x64 --output ./artifacts/MyAppSetup.exe --application-name "My App" --appId com.example.myapp --vendor "Example Co." --version 1.0.0 --pfx ./cert.pfx --pfx-password "$PFX_PASSWORD"
+
+# Windows .msix (development self-signed by default; add --for-store --publisher "CN=..." for Microsoft Store)
+dotnetpackager msix from-project --project ./src/MyApp/MyApp.csproj --arch x64 --output ./artifacts/MyApp.msix --application-name "My App" --appId com.example.myapp --version 1.0.0.0
+```
+
+### Package an existing `dotnet publish` directory (`from-directory`)
+
+```bash
+dotnet publish ./src/MyApp/MyApp.csproj -c Release -r linux-x64 --self-contained -o ./publish/linux-x64
+
+dotnetpackager deb from-directory --directory ./publish/linux-x64 --output ./artifacts/myapp_1.0.0_amd64.deb --application-name "My App" --version 1.0.0
+```
+
+Swap `deb` for `appimage`, `rpm`, `dmg`, `msix`, or `exe` (for `exe from-directory` and `msix from-directory`, also pass `--arch x64` or `--arch arm64`).
+
+### Extra Subcommands
+
+- `dotnetpackager appimage appdir --directory <publish-dir> --output-dir <appdir>` — create an AppDir without packing `.AppImage`.
+- `dotnetpackager appimage from-appdir --directory <appdir> --output <file.AppImage> [--executable-relative-path usr/bin/MyApp]` — pack an existing AppDir.
+- `dotnetpackager dmg verify --file <file.dmg>` — verify that a `.dmg` has a valid macOS-compatible structure.
+
+## C# NuGet Libraries
+
+Packages: `DotnetPackaging`, `DotnetPackaging.AppImage`, `DotnetPackaging.Deb`, `DotnetPackaging.Rpm`, `DotnetPackaging.Dmg`, `DotnetPackaging.Msix`, `DotnetPackaging.Exe`.
+
+Three supported programmatic entry points:
+
+1. **Publish & pack one format:** `await new DebPackager().PackProject(csprojPath, outputPath, opts => opts.WithVersion("1.0.0"), pub => pub.Rid = "linux-x64")`
+2. **Publish once, pack multiple formats with `.csproj` metadata:** create `ProjectPackagingContext.FromProject(csprojPath)`, publish with `DotnetPublisher`, then call `PackPublishedProject(container, context, outputPath)` on `DebPackager`, `RpmPackager`, `AppImagePackager`, `DmgPackager`, or `ExePackager`.
+3. **Pack an existing directory:** wrap the folder in `new DirectoryContainer(new FileSystem().DirectoryInfo.New(dir)).AsRoot()` and call `packager.Pack(root, options).Bind(pkg => pkg.WriteTo(outputPath))`.
+
+## Documentation
+
+- [README.md](README.md): Project overview, supported formats, and quick-start examples.
+- [docs/cli-reference.md](docs/cli-reference.md): Complete CLI reference with all commands, options, defaults, icon discovery rules, and troubleshooting.
+- [docs/library-guide.md](docs/library-guide.md): C# library guide covering `PackProject`, shared-publish `ProjectPackagingContext`, `from-directory`, services, and signing.
+- [docs/ci-cd.md](docs/ci-cd.md): Cross-platform GitHub Actions workflow packaging Linux, macOS, and Windows from a single `ubuntu-latest` runner.
+- [docs/windows-code-signing.md](docs/windows-code-signing.md): Authenticode code signing for `.exe` and `.msix`, test certificates, timestamping, and CI secrets.
