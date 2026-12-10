@@ -2,6 +2,10 @@
 
 Package your .NET app into the formats people actually install: AppImage, DEB, RPM, DMG, MSIX and Windows EXE installers, from one friendly .NET toolbox.
 
+<p align="center">
+  <img src="docs/images/dotnetpackaging.jpg" alt="DotnetPackaging: package .NET apps into DEB, RPM, DMG, EXE, MSIX and AppImage" width="500" />
+</p>
+
 Use it however it fits your workflow:
 
 - **CLI:** install `DotnetPackaging.Tool` and run `dotnetpackager` from your terminal or CI.

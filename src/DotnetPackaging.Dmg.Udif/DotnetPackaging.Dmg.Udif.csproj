@@ -6,6 +6,7 @@
     <Nullable>enable</Nullable>
     <RootNamespace>DotnetPackaging.Formats.Dmg.Udif</RootNamespace>
   </PropertyGroup>
+  <Import Project="..\Common.props" />
   <ItemGroup>
     <PackageReference Include="SharpCompress" />
     <PackageReference Include="Zafiro.DivineBytes" />
