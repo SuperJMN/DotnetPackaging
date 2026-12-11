@@ -24,7 +24,21 @@ internal static class ArchArchiveWriter
                 using var tar = new TarWriter(tarStream, TarEntryFormat.Gnu, leaveOpen: true);
                 foreach (var item in layout.Entries)
                 {
-                    var lease = await item.Content.OpenReadWithLength(".arch-entry").ConfigureAwait(false);
+                    if (item.IsDirectory)
+                    {
+                        tar.WriteEntry(new GnuTarEntry(TarEntryType.Directory, item.Path + "/")
+                        {
+                            Mode = (UnixFileMode)item.Mode,
+                            Uid = 0,
+                            Gid = 0,
+                            ModificationTime = metadata.ModificationTime.UtcDateTime,
+                        });
+                        continue;
+                    }
+
+                    var content = item.Content
+                        ?? throw new InvalidOperationException($"Regular archive entry '{item.Path}' has no content.");
+                    var lease = await content.OpenReadWithLength(".arch-entry").ConfigureAwait(false);
                     if (lease.IsFailure)
                     {
                         output.Dispose();

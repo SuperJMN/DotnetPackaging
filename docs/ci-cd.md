@@ -42,7 +42,7 @@ jobs:
           echo "semver=$VERSION" >> "$GITHUB_OUTPUT"
           echo "msix=${VERSION}.0" >> "$GITHUB_OUTPUT"
 
-      - name: Package Linux (AppImage, DEB, RPM)
+      - name: Package Linux (AppImage, DEB, RPM, Arch)
         run: |
           mkdir -p ./artifacts
 
@@ -62,6 +62,12 @@ jobs:
             --project ./src/MyApp/MyApp.csproj \
             --arch x64 \
             --output "./artifacts/myapp-${{ steps.version.outputs.semver }}-1.x86_64.rpm" \
+            --version "${{ steps.version.outputs.semver }}"
+
+          dotnetpackager arch from-project \
+            --project ./src/MyApp/MyApp.csproj \
+            --arch x64 \
+            --output "./artifacts/myapp-${{ steps.version.outputs.semver }}-1-x86_64.pkg.tar.zst" \
             --version "${{ steps.version.outputs.semver }}"
 
       - name: Package macOS (DMG for Apple Silicon & Intel)

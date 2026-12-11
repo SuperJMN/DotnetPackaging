@@ -20,7 +20,7 @@ The nice part: the packagers are pure .NET. You can create Linux packages, Authe
 | `.AppImage` | Portable Linux desktop apps | Pure-.NET SquashFS + AppImage runtime, no `appimagetool` | Supported |
 | `.deb` | Debian, Ubuntu, Mint, Raspberry Pi OS | Pure-.NET `ar`/`tar`, desktop apps & `systemd` services | Supported |
 | `.rpm` | Fedora, openSUSE, RHEL-like distros | Pure-.NET RPM writer, desktop apps & `systemd` services | Supported |
-| `.pkg.tar.zst` | Arch Linux, Omarchy, Manjaro | Arch `.PKGINFO` + managed zstd tar writer; install with `pacman -U` | Supported |
+| `.pkg.tar.zst` | Arch Linux, Omarchy, Manjaro | Arch `.PKGINFO` + managed zstd tar writer; install with `pacman -U` | Experimental |
 | `.dmg` | macOS drag-and-drop installers | Pure-.NET HFS+ & UDIF, auto `.app` bundle, no Mac needed | Experimental |
 | `.msix` | Windows app packages & Microsoft Store | Auto manifest/assets + pure-.NET signing (`--for-store`) | Experimental |
 | `.exe` | Windows self-extracting installers | GUI installer + uninstaller + pure-.NET Authenticode signing | Preview |
@@ -45,7 +45,7 @@ dotnet tool run dotnetpackager -- --help
 
 Point `dotnetpackager` at a `.csproj` and it reads your project metadata and icons, runs `dotnet publish`, and packages the app in one go.
 
-### Linux desktop apps (AppImage, DEB, RPM)
+### Linux desktop apps (AppImage, DEB, RPM, Arch)
 
 ```bash
 dotnetpackager appimage from-project \
@@ -79,7 +79,7 @@ dotnetpackager arch from-project \
 
 ### Linux services (`systemd`)
 
-DEB and RPM can package background workers, web APIs, and daemons as `systemd` services with `--service`:
+DEB, RPM, and Arch can package background workers, web APIs, and daemons as `systemd` services with `--service`:
 
 ```bash
 dotnetpackager deb from-project \
@@ -183,6 +183,7 @@ The CLI is built on the same NuGet packages you can use in your own build tools 
 - `DotnetPackaging.AppImage`
 - `DotnetPackaging.Deb`
 - `DotnetPackaging.Rpm`
+- `DotnetPackaging.Arch`
 - `DotnetPackaging.Dmg`
 - `DotnetPackaging.Msix`
 - `DotnetPackaging.Exe`

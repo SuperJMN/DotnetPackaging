@@ -1,0 +1,145 @@
+using System.Formats.Tar;
+using System.Text;
+using DotnetPackaging;
+using DotnetPackaging.Arch;
+using FluentAssertions;
+using SharpCompress.Compressors.ZStandard;
+using System.IO.Abstractions;
+using Xunit;
+using Zafiro.DivineBytes;
+using Zafiro.DivineBytes.System.IO;
+using IOPath = System.IO.Path;
+
+namespace DotnetPackaging.Arch.Tests;
+
+public class ArchPackagerTests
+{
+    [Fact]
+    public async Task Package_contains_owned_directories_and_expected_files()
+    {
+        var archive = await BuildArchive();
+        var names = archive.Select(entry => entry.Name).ToList();
+
+        names.Should().Contain(".PKGINFO");
+        names.Should().Contain("opt/sample/sample");
+        names.Should().Contain("usr/bin/sample");
+        names.Should().Contain("usr/share/applications/sample.desktop");
+        names.Should().Contain("usr/share/metainfo/sample.metainfo.xml");
+
+        var expectedDirectories = new[]
+        {
+            "opt",
+            "opt/sample",
+            "opt/sample/sub",
+            "usr",
+            "usr/bin",
+            "usr/share",
+            "usr/share/applications",
+            "usr/share/metainfo",
+        };
+        foreach (var path in expectedDirectories)
+        {
+            archive.Should().Contain(entry =>
+                entry.Name == path
+                && entry.Type == TarEntryType.Directory
+                && entry.Mode == Convert.ToInt32(UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute
+                    | UnixFileMode.GroupRead | UnixFileMode.GroupExecute
+                    | UnixFileMode.OtherRead | UnixFileMode.OtherExecute));
+        }
+    }
+
+    [Fact]
+    public async Task Package_metadata_normalizes_prereleases_and_omits_placeholders()
+    {
+        var archive = await BuildArchive(options => options.WithVersion("1.0.0-beta"));
+        var pkgInfo = archive.Single(entry => entry.Name == ".PKGINFO").Text;
+
+        pkgInfo.Should().Contain("pkgname = sample");
+        pkgInfo.Should().Contain("pkgver = 1.0.0beta-1");
+        pkgInfo.Should().Contain("arch = x86_64");
+        pkgInfo.Should().Contain("license = LicenseRef-custom");
+        pkgInfo.Should().NotContain("url =");
+        pkgInfo.Should().NotContain("packager =");
+    }
+
+    [Fact]
+    public async Task Package_metadata_includes_supplied_url_license_and_maintainer()
+    {
+        var archive = await BuildArchive(options => options
+            .WithUrl(new Uri("https://example.com"))
+            .WithLicense("Apache-2.0")
+            .WithMaintainer("Sample Maintainer <sample@example.com>"));
+        var pkgInfo = archive.Single(entry => entry.Name == ".PKGINFO").Text;
+
+        pkgInfo.Should().Contain("url = https://example.com/");
+        pkgInfo.Should().Contain("packager = Sample Maintainer <sample@example.com>");
+        pkgInfo.Should().Contain("license = Apache-2.0");
+    }
+
+    [Fact]
+    public async Task Service_package_contains_unit_and_install_hook()
+    {
+        var archive = await BuildArchive(options => options.WithService());
+
+        archive.Should().Contain(entry => entry.Name == ".INSTALL");
+        archive.Should().Contain(entry => entry.Name == "usr/lib/systemd/system/sample.service");
+        archive.Should().NotContain(entry => entry.Name == "usr/share/applications/sample.desktop");
+        archive.Single(entry => entry.Name == ".INSTALL").Text.Should().Contain("systemctl enable sample.service");
+    }
+
+    private static async Task<IReadOnlyList<ArchiveEntry>> BuildArchive(
+        Action<FromDirectoryOptions>? configure = null)
+    {
+        var directory = Directory.CreateTempSubdirectory();
+        try
+        {
+            var nested = Directory.CreateDirectory(IOPath.Combine(directory.FullName, "sub"));
+            await File.WriteAllTextAsync(IOPath.Combine(directory.FullName, "sample"), "#!/bin/sh\n");
+            await File.WriteAllTextAsync(IOPath.Combine(nested.FullName, "data.txt"), "sample");
+
+            var fs = new FileSystem();
+            var container = new DirectoryContainer(new DirectoryInfoWrapper(fs, directory)).AsRoot();
+            var options = new FromDirectoryOptions()
+                .WithName("Sample")
+                .WithPackage("sample")
+                .WithVersion("1.0.0")
+                .WithArchitecture(Architecture.X64)
+                .WithModificationTime(DateTimeOffset.FromUnixTimeSeconds(1_700_000_000))
+                .WithExecutableName("sample");
+            configure?.Invoke(options);
+
+            var result = await new ArchPackager().Pack(container, options);
+            if (result.IsFailure)
+                throw new InvalidOperationException($"Arch packaging failed: {result.Error}");
+            await using var compressed = new MemoryStream();
+            var write = await result.Value.WriteTo(compressed);
+            if (write.IsFailure)
+                throw new InvalidOperationException($"Writing the Arch package failed: {write.Error}");
+
+            compressed.Position = 0;
+            await using var zstd = new DecompressionStream(compressed);
+            using var tar = new TarReader(zstd);
+            var entries = new List<ArchiveEntry>();
+            while (await tar.GetNextEntryAsync() is { } entry)
+            {
+                string? text = null;
+                if (entry.EntryType == TarEntryType.RegularFile && entry.DataStream is not null)
+                {
+                    await using var data = new MemoryStream();
+                    await entry.DataStream.CopyToAsync(data);
+                    text = Encoding.UTF8.GetString(data.ToArray());
+                }
+
+                entries.Add(new ArchiveEntry(entry.Name.TrimEnd('/'), entry.EntryType, (int)entry.Mode, text));
+            }
+
+            return entries;
+        }
+        finally
+        {
+            directory.Delete(true);
+        }
+    }
+
+    private sealed record ArchiveEntry(string Name, TarEntryType Type, int Mode, string? Text);
+}

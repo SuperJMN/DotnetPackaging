@@ -139,15 +139,7 @@ Subcommands:
 
 Both are 100% managed .NET implementations (no `dpkg-deb` or `rpmbuild` required). Applications are installed under `/opt/<package>` with launcher wrappers and `.desktop` entries (or systemd unit files when `--service` is enabled). RPM packages intentionally do not own system directories such as `/usr` or `/usr/bin` to avoid filesystem conflicts on Fedora/RHEL/openSUSE.
 
-### `arch` (Arch Linux and Omarchy)
-
-Subcommands:
-- `dotnetpackager arch from-project`
-- `dotnetpackager arch from-directory`
-
-Produces a standard `.pkg.tar.zst` with `.PKGINFO`, launcher, desktop/AppStream metadata and the published application under `/opt/<package>`. Install it with `pacman -U <file>` on Arch or Omarchy. No `makepkg` or PKGBUILD is required.
-
-#### Systemd service options (`deb` and `rpm`)
+#### Systemd service options (`deb`, `rpm`, and `arch`)
 
 | Option | Default | Description |
 |---|---|---|
@@ -169,6 +161,16 @@ dotnetpackager deb from-project \
   --service-user myworker \
   --service-environment DOTNET_ENVIRONMENT=Production ASPNETCORE_URLS=http://+:5000
 ```
+
+---
+
+### `arch` (Arch Linux and Omarchy)
+
+Subcommands:
+- `dotnetpackager arch from-project`
+- `dotnetpackager arch from-directory`
+
+Produces a standard `.pkg.tar.zst` with `.PKGINFO`, launcher, desktop/AppStream metadata and the published application under `/opt/<package>`. Install it with `pacman -U <file>` on Arch or Omarchy. No `makepkg` or PKGBUILD is required. The `--service` options documented above are also supported.
 
 ---
 

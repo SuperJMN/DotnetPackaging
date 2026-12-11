@@ -46,7 +46,11 @@ internal static class ArchLayoutBuilder
 
         var pkgInfo = BuildPkgInfo(metadata, entries);
         entries.Add(new ArchEntry(".PKGINFO", 0b110_100_100, ByteSource.FromString(pkgInfo, Encoding.UTF8)));
-        return new ArchLayout(entries.OrderBy(entry => entry.Path, StringComparer.Ordinal).ToList());
+        AddDirectories(entries);
+        return new ArchLayout(entries
+            .OrderBy(entry => entry.Path, StringComparer.Ordinal)
+            .ThenBy(entry => entry.IsDirectory ? 0 : 1)
+            .ToList());
     }
 
     internal static class ArchInstallScript
@@ -77,21 +81,25 @@ internal static class ArchLayoutBuilder
     private static string BuildPkgInfo(PackageMetadata metadata, IReadOnlyList<ArchEntry> entries)
     {
         var arch = metadata.Architecture.PackagePrefix;
-        var pkgVersion = metadata.Version.Replace('-', '_') + "-1";
-        var size = entries.Sum(entry => entry.Content.KnownLength().GetValueOrDefault(0));
+        var pkgVersion = metadata.Version.Replace("-", string.Empty, StringComparison.Ordinal) + "-1";
+        var size = entries.Sum(entry => entry.Content?.KnownLength().GetValueOrDefault(0) ?? 0);
         var lines = new List<string>
         {
             $"pkgname = {metadata.Package.ToLowerInvariant()}",
             $"pkgbase = {metadata.Package.ToLowerInvariant()}",
             $"pkgver = {pkgVersion}",
             $"pkgdesc = {OneLine(metadata.Summary.GetValueOrDefault(metadata.Description.GetValueOrDefault(metadata.Name)))}",
-            $"url = {ResolveUrl(metadata)}",
             $"builddate = {metadata.ModificationTime.ToUnixTimeSeconds()}",
-            $"packager = {metadata.Maintainer.GetValueOrDefault(metadata.Vendor.GetValueOrDefault("DotnetPackaging"))}",
             $"size = {size}",
             $"arch = {arch}",
-            $"license = {metadata.License.GetValueOrDefault("custom")}",
+            $"license = {metadata.License.GetValueOrDefault("LicenseRef-custom")}",
         };
+        var url = ResolveUrl(metadata);
+        if (url is not null)
+            lines.Insert(4, $"url = {url}");
+        var packager = ResolvePackager(metadata);
+        if (packager is not null)
+            lines.Insert(5, $"packager = {packager}");
         if (metadata.Service.HasValue)
             lines.Add("install = .INSTALL");
         return string.Join('\n', lines) + '\n';
@@ -109,11 +117,41 @@ internal static class ArchLayoutBuilder
 
     private static string OneLine(string value) => value.ReplaceLineEndings(" ");
 
-    private static string ResolveUrl(PackageMetadata metadata) =>
+    private static void AddDirectories(List<ArchEntry> entries)
+    {
+        var paths = entries
+            .SelectMany(entry => ParentPaths(entry.Path))
+            .Distinct(StringComparer.Ordinal)
+            .Where(path => entries.All(entry => entry.Path != path))
+            .ToList();
+        entries.AddRange(paths.Select(path => new ArchEntry(path, 0b111_101_101, null, true)));
+    }
+
+    private static IEnumerable<string> ParentPaths(string path)
+    {
+        var separator = path.LastIndexOf('/');
+        while (separator > 0)
+        {
+            yield return path[..separator];
+            separator = path.LastIndexOf('/', separator - 1);
+        }
+    }
+
+    private static string? ResolvePackager(PackageMetadata metadata)
+    {
+        var maintainer = metadata.Maintainer.GetValueOrDefault();
+        if (!string.IsNullOrWhiteSpace(maintainer)
+            && !string.Equals(maintainer, "Unknown Maintainer <unknown@example.com>", StringComparison.Ordinal))
+            return maintainer;
+        var vendor = metadata.Vendor.GetValueOrDefault();
+        return string.IsNullOrWhiteSpace(vendor) ? null : vendor;
+    }
+
+    private static string? ResolveUrl(PackageMetadata metadata) =>
         metadata.Url.HasValue ? metadata.Url.Value.ToString()
             : metadata.Homepage.HasValue ? metadata.Homepage.Value.ToString()
-            : "https://localhost";
+            : null;
 }
 
 internal sealed record ArchLayout(IReadOnlyList<ArchEntry> Entries);
-internal sealed record ArchEntry(string Path, int Mode, IByteSource Content);
+internal sealed record ArchEntry(string Path, int Mode, IByteSource? Content, bool IsDirectory = false);

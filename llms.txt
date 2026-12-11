@@ -1,6 +1,6 @@
 # DotnetPackaging
 
-> Pure-.NET packaging CLI (`dotnetpackager`) and NuGet libraries that turn .NET applications into `.AppImage`, `.deb`, `.rpm`, `.dmg`, `.msix`, and Authenticode-signed `.exe` installers from Linux, Windows, or macOS without native packaging toolchains (`dpkg-deb`, `rpmbuild`, `hdiutil`, `appimagetool`, `signtool`).
+> Pure-.NET packaging CLI (`dotnetpackager`) and NuGet libraries that turn .NET applications into `.AppImage`, `.deb`, `.rpm`, `.pkg.tar.zst`, `.dmg`, `.msix`, and Authenticode-signed `.exe` installers from Linux, Windows, or macOS without native packaging toolchains (`dpkg-deb`, `rpmbuild`, `makepkg`, `hdiutil`, `appimagetool`, `signtool`).
 
 ## Install
 
@@ -47,7 +47,10 @@ dotnetpackager deb from-project --project ./src/MyApp/MyApp.csproj --arch x64 --
 # Fedora / RHEL / openSUSE .rpm
 dotnetpackager rpm from-project --project ./src/MyApp/MyApp.csproj --arch x64 --output ./artifacts/myapp-1.0.0-1.x86_64.rpm
 
-# Linux systemd service (.deb or .rpm)
+# Arch Linux / Omarchy .pkg.tar.zst
+dotnetpackager arch from-project --project ./src/MyApp/MyApp.csproj --arch x64 --output ./artifacts/myapp-1.0.0-1-x86_64.pkg.tar.zst
+
+# Linux systemd service (.deb, .rpm, or .pkg.tar.zst)
 dotnetpackager deb from-project --project ./src/MyService/MyService.csproj --arch x64 --output ./artifacts/myservice_1.0.0_amd64.deb --service --service-type notify --service-restart always --service-user myservice --service-environment DOTNET_ENVIRONMENT=Production
 
 # macOS .dmg (builds .app bundle automatically; --single-file defaults to true)
@@ -68,7 +71,7 @@ dotnet publish ./src/MyApp/MyApp.csproj -c Release -r linux-x64 --self-contained
 dotnetpackager deb from-directory --directory ./publish/linux-x64 --output ./artifacts/myapp_1.0.0_amd64.deb --application-name "My App" --version 1.0.0
 ```
 
-Swap `deb` for `appimage`, `rpm`, `dmg`, `msix`, or `exe` (for `exe from-directory` and `msix from-directory`, also pass `--arch x64` or `--arch arm64`).
+Swap `deb` for `appimage`, `rpm`, `arch`, `dmg`, `msix`, or `exe` (for `exe from-directory` and `msix from-directory`, also pass `--arch x64` or `--arch arm64`).
 
 ### Extra Subcommands
 
@@ -78,7 +81,7 @@ Swap `deb` for `appimage`, `rpm`, `dmg`, `msix`, or `exe` (for `exe from-directo
 
 ## C# NuGet Libraries
 
-Packages: `DotnetPackaging`, `DotnetPackaging.AppImage`, `DotnetPackaging.Deb`, `DotnetPackaging.Rpm`, `DotnetPackaging.Dmg`, `DotnetPackaging.Msix`, `DotnetPackaging.Exe`.
+Packages: `DotnetPackaging`, `DotnetPackaging.AppImage`, `DotnetPackaging.Deb`, `DotnetPackaging.Rpm`, `DotnetPackaging.Arch`, `DotnetPackaging.Dmg`, `DotnetPackaging.Msix`, `DotnetPackaging.Exe`.
 
 Three supported programmatic entry points:
 
