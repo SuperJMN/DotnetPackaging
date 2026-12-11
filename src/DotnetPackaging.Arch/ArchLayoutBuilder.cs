@@ -141,7 +141,7 @@ internal static class ArchLayoutBuilder
     {
         var maintainer = metadata.Maintainer.GetValueOrDefault();
         if (!string.IsNullOrWhiteSpace(maintainer)
-            && !string.Equals(maintainer, "Unknown Maintainer <unknown@example.com>", StringComparison.Ordinal))
+            && !string.Equals(maintainer, BuildUtils.DefaultMaintainer, StringComparison.Ordinal))
             return maintainer;
         var vendor = metadata.Vendor.GetValueOrDefault();
         return string.IsNullOrWhiteSpace(vendor) ? null : vendor;

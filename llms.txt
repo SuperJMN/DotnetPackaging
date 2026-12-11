@@ -24,7 +24,7 @@ dotnet tool run dotnetpackager -- --help
 2. **Canonical subcommands:** Always use `from-project` (publishes a `.csproj` and packs) or `from-directory` (packs an existing `dotnet publish` folder). Never use the deprecated `dotnetpackager <format> --directory ...` form without `from-directory`.
 3. **Architecture (`--arch`):** Always pass `--arch x64` or `--arch arm64` explicitly when cross-packaging. Accepted values: `x64` (`amd64`), `arm64`.
    - `dmg from-project` and `exe from-directory` **require** `--arch` when running on a non-target OS.
-   - `deb`, `rpm`, `appimage`, `msix`, `exe` `from-project` map `--arch` to the target platform RID (`linux-*`, `win-*`, `osx-*`) and publish self-contained (`Release`) by default.
+   - `deb`, `rpm`, `arch`, `appimage`, `msix`, `exe` `from-project` map `--arch` to the target platform RID (`linux-*`, `win-*`, `osx-*`) and publish self-contained (`Release`) by default.
 4. **MSIX version format:** MSIX requires a 4-part version (`x.y.z.w`, e.g. `1.0.0.0`). Passing `--for-store` requires `--publisher "CN=..."` from Microsoft Partner Center.
 5. **EXE stub download:** `exe` downloads the matching prebuilt Windows stub from GitHub Releases automatically unless `--stub <path>` is passed (requires outbound HTTPS access on first run).
 6. **Windows code signing (`--pfx`):** Works on Linux, macOS, and Windows without `signtool`.

@@ -8,6 +8,8 @@ namespace DotnetPackaging;
 
 public static class BuildUtils
 {
+    public const string DefaultMaintainer = "Unknown Maintainer <unknown@example.com>";
+
     public static async Task<PackageMetadata> CreateMetadata(
         FromDirectoryOptions setup,
         IContainer container,
@@ -228,7 +230,7 @@ public static class BuildUtils
             return setup.Maintainer;
         }
 
-        return Maybe.From("Unknown Maintainer <unknown@example.com>");
+        return Maybe.From(DefaultMaintainer);
     }
 
     private static Maybe<string> ResolveDescription(FromDirectoryOptions setup)
