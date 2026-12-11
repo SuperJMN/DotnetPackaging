@@ -19,8 +19,8 @@ Precedencia de reglas
 
 ## Despliegue y CI
 
-- Se realiza mediante azure-pipelines.yml.
-- La build debe pasar correctamente antes de fusionar una PR.
+- Se realiza mediante DotnetDeployer.Fleet con deployer.yaml: cada merge a master es una release.
+- No hay CI en las PR (ni Azure Pipelines ni GitHub Actions): antes de fusionar, compilar y pasar los tests de la solución raíz en Release en local.
 
 ## Lineamientos de diseño y estilo (C# / Reactive)
 
@@ -67,27 +67,23 @@ This file guides Warp (and future contributors) on how CI/CD and packaging work 
 
 Scope: whole repository (DotnetPackaging).
 
-CI pipeline (Azure Pipelines)
-- Definition: azure-pipelines.yml at repo root.
-- Agent: windows-latest.
-- Versioning: computed with GitVersion.Tool; packages use MajorMinorPatch as Version; GitHub Release tag uses v{SemVer}.
-- NuGet publication is not done here: DotnetDeployer.Fleet builds the repository with deployer.yaml and pushes the packages.
-- Behavior on master:
-  - Restore and build all projects.
-  - Publish Windows EXE stubs (DotnetPackaging.Exe.Installer) for win-x64 and win-arm64 as single-file self-extract apps (IncludeNativeLibrariesForSelfExtract/IncludeAllContentForSelfExtract, no trimming).
-  - Produce .sha256 for each stub and upload both .exe and .sha256 to a GitHub Release tagged v{SemVer} using gh CLI.
-- Other branches/PRs: build only (no release).
+CI/CD (DotnetDeployer.Fleet)
+- There is no Azure Pipelines or GitHub Actions configuration in this repository.
+- Releases are done by DotnetDeployer.Fleet, which watches master and, on every new commit:
+  - Builds the root solution: dotnet build DotnetPackaging.sln -c Release --nologo
+  - Runs the tests as the release gate: dotnet test DotnetPackaging.sln -c Release --nologo --no-build
+  - Runs DotnetDeployer with deployer.yaml, which packs and pushes the NuGet packages.
+- Pull requests (including those from forks) are not built: Fleet only tracks master and reports no commit statuses to GitHub. Run the build and test commands above locally before merging.
+- Every merge to master is a release, so do not merge half-done work.
 - Packable projects: every project with IsPackable/PackAsTool set. The CLI tool lives in src/DotnetPackaging.Tool (PackAsTool=true).
+- The Windows EXE installer stub is not built here: it lives in its own standalone repository and is published to GitHub Releases from there.
 
 Versioning (GitVersion)
-- GitVersion.Tool runs in CI to produce:
-  - Version: MajorMinorPatch (used for dotnet build).
-  - TagName: v{SemVer} (used to create/update the GitHub Release).
-- Practical effect: merging to master triggers the stub upload to a GitHub Release for the computed tag; Fleet publishes the NuGet packages.
+- GitVersion.yml (GitHubFlow, ConfiguredNextVersion + Mainline) drives the version; packages use MajorMinorPatch.
+- Fleet clones with full history so GitVersion can compute the version from tags.
 
 Secrets
-- The pipeline expects a variable group named api-keys providing:
-  - GitHubApiKey: token exposed as GITHUB_TOKEN to create/update releases and upload stub assets via gh.
+- deployer.yaml reads NUGET_API_KEY from the environment; the value is stored as a secret in Fleet.
 - Do not hardcode secrets. Locally, export environment variables and pass them to the CLI tools.
 
 Local replication
@@ -97,16 +93,9 @@ Local replication
   - dotnet pack -c Release --no-build -p:IncludeSymbols=false -p:SymbolPackageFormat=snupkg -p:Version=1.2.3 -o ./artifacts/nuget
 - Push to NuGet:
   - For each .nupkg (non-symbol): dotnet nuget push ./artifacts/nuget/<pkg>.nupkg --api-key "$env:NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate
-- Build Windows stubs (on Windows):
-  - dotnet publish src/DotnetPackaging.Exe.Installer/DotnetPackaging.Exe.Installer.csproj -c Release -r win-x64 -p:PublishSingleFile=true -p:SelfContained=true -p:IncludeNativeLibrariesForSelfExtract=true -p:IncludeAllContentForSelfExtract=true -p:PublishTrimmed=false -o ./artifacts/stubs/win-x64
-  - Repeat for win-arm64 by changing -r.
-- Release (optional):
-  - gh release create v1.2.3 --title "DotnetPackaging 1.2.3" --notes "Local release"
-  - gh release upload v1.2.3 ./artifacts/stubs/win-*/DotnetPackaging.Exe.Installer*.exe ./artifacts/stubs/win-*/DotnetPackaging.Exe.Installer*.exe.sha256 -R <owner>/<repo>
 
 Notes
 - Because the CLI is a dotnet tool (PackAsTool=true) and is included in the solution, Fleet packs and publishes it to NuGet alongside the libraries.
-- The pipeline performs a shallow fetch depth override (full history) to ensure GitVersion/describe work correctly.
 
 Packaging formats: status and details
 - AppImage (Linux)
@@ -217,5 +206,5 @@ Resumen de cambios recientes
 - Se ajusto la documentacion para reflejar la eliminacion de tooling externo para RPM.
 
 Backlog / Future work
-- Add CLI E2E tests (including rpm/exe) and hook dotnet test in CI.
+- Add CLI E2E tests (including rpm/exe).
 - Optional: enrich icon detection strategies and metadata mapping (e.g., auto-appId from name + reverse DNS).
