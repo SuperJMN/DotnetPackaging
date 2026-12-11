@@ -47,6 +47,7 @@ static class Program
         rootCommand.Add(DebCommand.GetCommand());
         rootCommand.Add(RpmCommand.GetCommand());
         rootCommand.Add(AppImageCommand.GetCommand());
+        rootCommand.Add(ArchCommand.GetCommand());
         rootCommand.Add(DmgCommand.GetCommand());
         rootCommand.Add(MsixCommand.GetCommand());
         rootCommand.Add(ExeCommand.GetCommand());

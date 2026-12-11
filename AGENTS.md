@@ -125,6 +125,10 @@ Packaging formats: status and details
   - Packaging: fully managed (no external rpmbuild tooling required).
   - Portability: no auto-generated dependency/provides are emitted, keeping self-contained .NET apps installable across RPM-based distros.
   - Ownership: the package only owns directories under /opt/<package>; system directories (/usr, /usr/bin, etc.) are not owned to avoid conflicts with filesystem packages.
+- Arch .pkg.tar.zst (Arch Linux / Omarchy)
+  - Status: experimental. Library: src/DotnetPackaging.Arch; exposed as `arch`.
+  - Layout: `.PKGINFO`, self-contained app under /opt/<package>, launcher under /usr/bin, desktop metadata and icons.
+  - Compression: fully managed GNU tar + Zstandard via SharpCompress; installable with `pacman -U`.
 - MSIX (Windows)
   - Status: experimental/preview. Library: src/DotnetPackaging.Msix with tests in test/DotnetPackaging.Msix.Tests.
   - CLI: exposed via msix from-directory (alias: pack) and msix from-project (publishes then packs). Generates AppxManifest.xml and visual assets automatically when missing, and signs packages in pure .NET (self-signed by default, --pfx for custom cert, --for-store for Store validation).
@@ -145,6 +149,7 @@ CLI tool (dotnet tool)
   - appimage: from-directory, from-project, appdir, from-appdir.
   - deb: from-directory, from-project (supports --service systemd options).
   - rpm: from-directory, from-project (supports --service systemd options).
+  - arch: from-directory, from-project (supports --service systemd options).
   - msix (experimental): from-directory (alias: pack), from-project.
   - dmg (experimental): from-directory, from-project, verify.
   - exe (preview): from-directory, from-project (downloads stub automatically unless --stub is provided; supports --pfx Authenticode signing).
@@ -155,6 +160,8 @@ CLI tool (dotnet tool)
   - Deb (project):      dotnetpackager deb from-project --project /path/to/MyApp.csproj --arch x64 --output /path/out/myapp_1.0.0_amd64.deb --application-name "MyApp"
   - RPM (dir):          dotnetpackager rpm from-directory --directory /path/to/publish --output /path/out/myapp-1.0.0-1.x86_64.rpm --application-name "MyApp"
   - RPM (project):      dotnetpackager rpm from-project --project /path/to/MyApp.csproj --arch x64 --output /path/out/myapp-1.0.0-1.x86_64.rpm --application-name "MyApp"
+  - Arch (dir):         dotnetpackager arch from-directory --directory /path/to/publish --output /path/out/myapp-1.0.0-1-x86_64.pkg.tar.zst --application-name "MyApp"
+  - Arch (project):     dotnetpackager arch from-project --project /path/to/MyApp.csproj --arch x64 --output /path/out/myapp-1.0.0-1-x86_64.pkg.tar.zst --application-name "MyApp"
   - MSIX (dir):         dotnetpackager msix from-directory --directory /path/to/publish --output /path/out/MyApp.msix
   - MSIX (project):     dotnetpackager msix from-project --project /path/to/MyApp.csproj --arch x64 --output /path/out/MyApp.msix --version 1.0.0.0
   - DMG (dir):          dotnetpackager dmg from-directory --directory /path/to/publish --output /path/out/MyApp.dmg --application-name "MyApp"
@@ -166,6 +173,7 @@ Tests
 - test/DotnetPackaging.AppImage.Tests: AppImage and SquashFS tests.
 - test/DotnetPackaging.Deb.Tests: DEB metadata and tar/ar layout tests.
 - test/DotnetPackaging.Rpm.Tests: managed RPM writer and layout tests.
+- test/DotnetPackaging.Arch.Tests: Arch archive metadata and layout tests.
 - test/DotnetPackaging.Dmg.Tests & test/DotnetPackaging.Hfs.Tests: DMG/UDIF and HFS+ tests.
 - test/DotnetPackaging.Msix.Tests: MSIX packaging and signing tests.
 - test/DotnetPackaging.Exe.Tests: EXE metadata, concatenation, and Authenticode signing tests.
@@ -195,6 +203,7 @@ Repository map (relevant)
 - src/DotnetPackaging.AppImage: AppImage packager + runtime/squashfs internals.
 - src/DotnetPackaging.Deb: Debian packager + tar/ar internals.
 - src/DotnetPackaging.Rpm: RPM packaging (layout builder and managed RPM writer).
+- src/DotnetPackaging.Arch: Arch package metadata, layout and managed zstd archive writer.
 - src/DotnetPackaging.Dmg, src/DotnetPackaging.Dmg.Hfs, src/DotnetPackaging.Dmg.Udif, src/DotnetPackaging.Dmg.MachO: macOS DMG/HFS+/UDIF builders.
 - src/DotnetPackaging.Msix: MSIX packaging (manifest, assets, builder, signing).
 - src/DotnetPackaging.Exe: Windows SFX packer (concatenation, metadata, Authenticode signing).

@@ -33,7 +33,7 @@ Every packaging format follows the same two canonical workflows:
 - `dotnetpackager <format> from-directory --directory <publish-dir> --output <path> [options]`
   Creates the package from an already-published directory.
 
-Supported `<format>` commands: `appimage`, `deb`, `rpm`, `dmg`, `msix`, `exe`.
+Supported `<format>` commands: `appimage`, `deb`, `rpm`, `arch`, `dmg`, `msix`, `exe`.
 
 > **Note:** Calling `dotnetpackager <format> --directory ...` without `from-directory` is deprecated and prints a warning. Always use `from-project` or `from-directory`.
 
@@ -50,7 +50,7 @@ On failure, `dotnetpackager` prints extracted build or packaging errors to stder
 
 ## Common `from-project` options
 
-Available on `appimage`, `deb`, `rpm`, `dmg`, `msix`, and `exe` `from-project` subcommands:
+Available on `appimage`, `deb`, `rpm`, `arch`, `dmg`, `msix`, and `exe` `from-project` subcommands:
 
 | Option | Required | Default | Description |
 |---|---|---|---|
@@ -65,7 +65,7 @@ All `from-project` subcommands publish self-contained by default (`--self-contai
 
 ## Common metadata options
 
-Used by `appimage`, `deb`, `rpm`, `dmg`, and `exe` (`msix` has its own specialized option set listed below):
+Used by `appimage`, `deb`, `rpm`, `arch`, `dmg`, and `exe` (`msix` has its own specialized option set listed below):
 
 | Option | Aliases | Description |
 |---|---|---|
@@ -139,7 +139,7 @@ Subcommands:
 
 Both are 100% managed .NET implementations (no `dpkg-deb` or `rpmbuild` required). Applications are installed under `/opt/<package>` with launcher wrappers and `.desktop` entries (or systemd unit files when `--service` is enabled). RPM packages intentionally do not own system directories such as `/usr` or `/usr/bin` to avoid filesystem conflicts on Fedora/RHEL/openSUSE.
 
-#### Systemd service options (`deb` and `rpm`)
+#### Systemd service options (`deb`, `rpm`, and `arch`)
 
 | Option | Default | Description |
 |---|---|---|
@@ -161,6 +161,16 @@ dotnetpackager deb from-project \
   --service-user myworker \
   --service-environment DOTNET_ENVIRONMENT=Production ASPNETCORE_URLS=http://+:5000
 ```
+
+---
+
+### `arch` (Arch Linux and Omarchy)
+
+Subcommands:
+- `dotnetpackager arch from-project`
+- `dotnetpackager arch from-directory`
+
+Produces a standard `.pkg.tar.zst` with `.PKGINFO`, launcher, desktop/AppStream metadata and the published application under `/opt/<package>`. Install it with `pacman -U <file>` on Arch or Omarchy. No `makepkg` or PKGBUILD is required. The `--service` options documented above are also supported.
 
 ---
 
