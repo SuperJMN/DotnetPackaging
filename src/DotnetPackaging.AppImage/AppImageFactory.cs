@@ -13,6 +13,8 @@ namespace DotnetPackaging.AppImage;
 
 internal class AppImageFactory
 {
+    private static readonly IEnumerable<string> DefaultCategories = ["Utility"];
+
     private readonly IRuntimeProvider runtimeProvider;
 
     public AppImageFactory(IRuntimeProvider? runtimeProvider = null)
@@ -178,9 +180,12 @@ internal class AppImageFactory
         var execTargetPath = $"/usr/bin/{executableName}";
         var iconName = options.IconNameOverride.GetValueOrDefault(appImageMetadata.IconName);
 
+        WarnIfNotReverseDns(appImageMetadata.AppId, logger);
+
         // Icon= must name the icon placed at the AppDir root, including when the icon name is overridden
         var desktopFile = appImageMetadata.ToDesktopFile(execTargetPath);
         desktopFile.Icon = Maybe.From(iconName);
+        desktopFile.Categories = ResolveCategories(appImageMetadata, logger);
 
         var appRunContent = Utf8ByteSource($"#!/bin/bash\nexec \"$APPDIR/usr/bin/{executableName}\" \"$@\"");
         var desktopContent = Utf8ByteSource(MetadataGenerator.DesktopFileContents(desktopFile));
@@ -197,6 +202,8 @@ internal class AppImageFactory
         {
             ["AppRun"] = appRunContent,
             [appImageMetadata.DesktopFileName] = desktopContent,
+            // AppStream validators look up the launchable desktop entry here
+            [$"usr/share/applications/{appImageMetadata.DesktopFileName}"] = desktopContent,
             [$"usr/share/metainfo/{appImageMetadata.AppDataFileName}"] = appdataContent,
         };
 
@@ -250,6 +257,32 @@ internal class AppImageFactory
                 root));
 
         return Task.FromResult(planResult);
+    }
+
+    // AppImage catalogs require exactly one Categories key; Utility is the most neutral main category
+    private static Maybe<IEnumerable<string>> ResolveCategories(AppImageMetadata appImageMetadata, ILogger logger)
+    {
+        appImageMetadata.Categories.ExecuteNoValue(() => logger.Warning(
+            "No categories supplied for the AppImage '{AppName}': the desktop entry declares Categories=Utility. Provide a main category to place the application correctly in application menus",
+            appImageMetadata.AppName));
+
+        return appImageMetadata.Categories.Or(Maybe<IEnumerable<string>>.From(DefaultCategories));
+    }
+
+    // AppStream requires desktop application ids in reverse-DNS form (at least three segments, lowercase domain)
+    private static void WarnIfNotReverseDns(string appId, ILogger logger)
+    {
+        var segments = appId.Split('.');
+        var isReverseDns = segments.Length >= 3
+                           && segments.All(segment => segment.Length > 0)
+                           && segments.Take(2).All(segment => segment == segment.ToLowerInvariant());
+
+        if (!isReverseDns)
+        {
+            logger.Warning(
+                "The AppImage application id '{AppId}' is not a reverse-DNS name such as io.github.owner.app: AppStream validators (appstreamcli validate) and AppImage catalogs reject it. Provide an application id (for example, the ApplicationId MSBuild property or --appId)",
+                appId);
+        }
     }
 
     // The icon named by the desktop entry's Icon= key must also sit at the AppDir root (AppImage specification)

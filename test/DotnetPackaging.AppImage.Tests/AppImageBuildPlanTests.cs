@@ -70,7 +70,7 @@ public class AppImageBuildPlanTests
         var planResult = await new AppImageFactory().BuildPlan(root, metadata, options);
 
         planResult.Should().Succeed();
-        var desktopContent = await ReadAllText(Find(planResult.Value, "sample-app.desktop"));
+        var desktopContent = await ReadAllText(Find(planResult.Value, metadata.DesktopFileName));
         desktopContent.Should().Contain("Icon=custom-icon\n");
         Enumerate(planResult.Value).Should().Contain(new[] { "custom-icon.png", "custom-icon.svg" });
     }

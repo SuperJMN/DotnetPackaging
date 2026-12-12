@@ -123,6 +123,38 @@ public class AppImageDesktopMetadataTests
     }
 
     [Fact]
+    public async Task Project_application_id_names_the_desktop_entry_and_the_appstream_component()
+    {
+        var root = CreateApplicationRoot("TestApp.Desktop");
+        var executable = root.ResourcesWithPathsRecursive().Single();
+        var applicationInfo = CreateApplicationInfo(
+            assemblyName: "TestApp.Desktop",
+            displayName: "TestApp",
+            packageName: "TestApp",
+            startupWmClass: "TestApp.Desktop") with
+        {
+            PackageId = new ResolvedValue<string>("TestApp.Desktop", ApplicationInfoSource.Msbuild),
+            ApplicationId = new ResolvedValue<string>("io.github.example.testapp", ApplicationInfoSource.Msbuild)
+        };
+        var options = ApplicationInfoDefaults.ResolveFromApplicationInfo(new FromDirectoryOptions(), applicationInfo);
+
+        var packageMetadata = await BuildUtils.CreateMetadata(
+            options,
+            root,
+            Architecture.X64,
+            executable,
+            isTerminal: false,
+            containerName: Maybe<string>.None);
+        var appImageMetadata = AppImagePackager.ToAppImageMetadata(packageMetadata);
+        var planResult = await new AppImageFactory().BuildPlan(root, appImageMetadata);
+
+        planResult.Should().Succeed();
+        var appStreamContent = await ReadAllText(Find(planResult.Value, "usr/share/metainfo/io.github.example.testapp.appdata.xml"));
+        appStreamContent.Should().Contain("<id>io.github.example.testapp</id>");
+        Find(planResult.Value, "io.github.example.testapp.desktop").Should().NotBeNull();
+    }
+
+    [Fact]
     public void ToAppImageMetadata_preserves_startup_wm_class()
     {
         var packageMetadata = new PackageMetadata("TestApp", Architecture.X64, false, "testapp", "1.0.0")
