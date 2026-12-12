@@ -23,9 +23,9 @@ public static class ArchPackagerExtensions
         var publisher = new DotnetPublisher(Maybe<ILogger>.From(logger));
         var context = ProjectPackagingContext.FromProject(projectPath, log);
         if (context.IsFailure)
-            return PackagingByteSource.FromFailure(context.Error);
-        return ByteSource.FromDisposableAsync(
-            () => publisher.Publish(publishRequest),
+            return ByteSource.Failed(context.Error);
+        return ByteSource.Using(
+            _ => publisher.Publish(publishRequest),
             container => packager.FromPublishedProject(container, context.Value, options, log));
     }
 
@@ -41,8 +41,7 @@ public static class ArchPackagerExtensions
         ArgumentNullException.ThrowIfNull(context);
         var resolved = context.ResolveFromDirectoryOptions(overrides ?? new FromDirectoryOptions());
         var preparedProject = context.EnrichPublishedProjectWithProjectAssets(publishedProject);
-        return PackagingByteSource.FromResultFactory(
-            () => packager.Pack(preparedProject, resolved, logger ?? Log.Logger));
+        return ByteSource.Defer(_ => packager.Pack(preparedProject, resolved, logger ?? Log.Logger));
     }
 
     public static Task<Result> PackPublishedProject(

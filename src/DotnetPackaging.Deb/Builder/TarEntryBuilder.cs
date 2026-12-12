@@ -94,7 +94,7 @@ internal static class TarEntryBuilder
 
     private static IByteSource AsciiByteSource(string value)
     {
-        return ByteSource.FromString(value, Encoding.ASCII).WithLength(Encoding.ASCII.GetByteCount(value));
+        return ByteSource.FromString(value, Encoding.ASCII);
     }
 
     private static TarFileProperties GetFileProperties(INamedByteSourceWithPath file, INamedByteSourceWithPath executable)

@@ -1,4 +1,3 @@
-using System.Reactive.Linq;
 using CSharpFunctionalExtensions;
 using SixLabors.ImageSharp;
 using SixLabors.ImageSharp.Formats.Png;
@@ -28,23 +27,15 @@ public class Icon : IIcon
         });
     }
 
-    public IObservable<byte[]> Bytes => source.Bytes;
+    public IAsyncEnumerable<ReadOnlyMemory<byte>> Chunks => source.Chunks;
     public Maybe<long> Length => source.Length;
 
-    public IDisposable Subscribe(IObserver<byte[]> observer)
-    {
-        return source.Subscribe(observer);
-    }
-    
     public int Size { get; }
 
     public static Task<Result<IIcon>> FromByteSource(IByteSource data)
     {
-        return Result.Try(async () =>
-            {
-                var chunks = await data.Bytes.ToList();
-                return Image.Load(chunks.SelectMany(x => x).ToArray());
-            }, ex => ex is UnknownImageFormatException ? "Unsupported or invalid image format" : ex.Message)
+        return data.ReadAll()
+            .Bind(bytes => Result.Try(() => Image.Load(bytes), ex => ex is UnknownImageFormatException ? "Unsupported or invalid image format" : ex.Message))
             .Bind(async image =>
             {
                 using (image)

@@ -54,11 +54,16 @@ internal class MsixBuilder : IAsyncDisposable
 
         entry.CompressedSize = baseStream.Position - initialPosition;
 
-        if (!entry.MetadataCalculated)
+        if (entry.PendingMetadata.HasValue)
         {
-            entry.UncompressedSize = await entry.Original.GetSize();
-            entry.Crc32 = await entry.Original.Crc32();
-            entry.MetadataCalculated = true;
+            var metadata = await entry.PendingMetadata.Value;
+            if (metadata.IsFailure)
+            {
+                throw new InvalidOperationException($"Error while measuring entry {entry.FullPath}: {metadata.Error}");
+            }
+
+            entry.UncompressedSize = metadata.Value.UncompressedSize;
+            entry.Crc32 = metadata.Value.Crc32;
         }
 
         WriteDataDescriptor(entry);

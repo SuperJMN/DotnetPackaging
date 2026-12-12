@@ -1,5 +1,4 @@
 using System.Buffers.Binary;
-using System.Reactive.Linq;
 using DotnetPackaging.Dmg.Hfs.Builder;
 using FluentAssertions;
 using Xunit;
@@ -227,7 +226,7 @@ public class HfsVolumeTests
 
         output.Length.Should().BeGreaterThan(payload.Sum(chunk => chunk.Length));
         output.MaxWriteSize.Should().BeLessThan(payload.Sum(chunk => chunk.Length), "file payload chunks should be streamed instead of writing one full volume buffer");
-        source.Subscriptions.Should().Be(1);
+        source.Reads.Should().Be(1);
         output.ReadUInt16BigEndian(1024).Should().Be(0x482B);
     }
 
@@ -276,17 +275,22 @@ public class HfsVolumeTests
 
     private sealed class TrackingByteSource(byte[][] chunks) : IByteSource
     {
-        public int Subscriptions { get; private set; }
+        public int Reads { get; private set; }
 
-        public IObservable<byte[]> Bytes => Observable.Defer(() =>
-        {
-            Subscriptions++;
-            return chunks.ToObservable();
-        });
+        public IAsyncEnumerable<ReadOnlyMemory<byte>> Chunks => Read();
 
         public CSharpFunctionalExtensions.Maybe<long> Length { get; } = CSharpFunctionalExtensions.Maybe.From(chunks.Sum(chunk => (long)chunk.Length));
 
-        public IDisposable Subscribe(IObserver<byte[]> observer) => Bytes.Subscribe(observer);
+        private async IAsyncEnumerable<ReadOnlyMemory<byte>> Read()
+        {
+            Reads++;
+            foreach (var chunk in chunks)
+            {
+                yield return chunk;
+            }
+
+            await Task.CompletedTask;
+        }
     }
 
     private sealed class TrackingSeekableStream : Stream

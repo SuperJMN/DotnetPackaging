@@ -38,12 +38,12 @@ public static class ArFileExtensions
             }
         }
 
-        return parts.ConcatWithLength();
+        return ByteSource.Concat(parts);
     }
 
     private static IByteSource Bytes(byte[] bytes)
     {
-        return ByteSource.FromBytes(bytes).WithLength(bytes.LongLength);
+        return ByteSource.FromBytes(bytes);
     }
 
     private static async Task<Result<MaterializedByteSourceFile>> ToMaterializedByteSource(this ArFile arFile)

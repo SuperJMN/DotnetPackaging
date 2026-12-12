@@ -23,12 +23,12 @@ public class SimpleExePackerTests
         containerResult.IsSuccess.Should().BeTrue(containerResult.IsFailure ? containerResult.Error : string.Empty);
 
         var stubBytes = new byte[] { 1, 2, 3, 4 };
-        var stub = ByteSource.FromBytes(stubBytes).WithLength(stubBytes.LongLength);
+        var stub = ByteSource.FromBytes(stubBytes);
         var buildResult = await SimpleExePacker.Build(stub, containerResult.Value, metadata, Maybe<IByteSource>.None);
         buildResult.IsSuccess.Should().BeTrue(buildResult.IsFailure ? buildResult.Error : string.Empty);
         buildResult.Value.Installer.KnownLength().HasValue.Should().BeTrue();
 
-        await using var stream = buildResult.Value.Installer.ToStreamSeekable();
+        await using var stream = new MemoryStream((await buildResult.Value.Installer.ReadAll()).Value);
         var payloadBytesMaybe = ExtractPayloadBytes(stream);
         payloadBytesMaybe.HasValue.Should().BeTrue();
         var payloadBytes = payloadBytesMaybe.Value;
@@ -54,7 +54,7 @@ public class SimpleExePackerTests
         }
 
         // Uninstaller itself should only carry metadata.json, not another nested copy of the stub
-        await using var uninstallerStream = buildResult.Value.Uninstaller.ToStreamSeekable();
+        await using var uninstallerStream = new MemoryStream((await buildResult.Value.Uninstaller.ReadAll()).Value);
         var uninstallerPayload = ExtractPayloadBytes(uninstallerStream);
         uninstallerPayload.HasValue.Should().BeTrue();
         using var uninstallerArchive = new ZipArchive(new MemoryStream(uninstallerPayload.Value), ZipArchiveMode.Read, leaveOpen: false);

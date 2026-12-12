@@ -57,7 +57,7 @@ public static class BuildUtils
         {
             var rasterIcon = setup.Icon.Value;
             var iconKey = $"usr/share/icons/hicolor/256x256/apps/{package.ToLowerInvariant()}.png";
-            var rasterSource = ByteSource.FromByteObservable(rasterIcon.Bytes).WithLength(rasterIcon.KnownLength());
+            IByteSource rasterSource = rasterIcon;
             iconFiles[iconKey] = rasterSource;
             discoveredIcon = Maybe<IIcon>.From(rasterIcon);
             if (dirIcon.HasNoValue)
@@ -169,7 +169,7 @@ public static class BuildUtils
 
         var execFiles = await resources
             .ToObservable()
-            .Select(resource => Observable.FromAsync(async () => await resource.IsElf())
+            .Select(resource => Observable.FromAsync(() => resource.IsElf())
                 .Map(isElf => new { IsElf = isElf, Resource = resource }))
             .Merge(3)
             .Successes()

@@ -1,7 +1,5 @@
 using System;
 using System.Linq;
-using System.Reactive.Disposables;
-using System.Reactive.Linq;
 using CSharpFunctionalExtensions;
 using DotnetPackaging;
 using DotnetPackaging.AppImage.Core;
@@ -15,19 +13,19 @@ namespace DotnetPackaging.AppImage.Tests;
 public class AppImageByteSourceTests
 {
     [Fact]
-    public void Single_use_byte_source_is_consumed_only_once()
+    public async Task Single_use_byte_source_is_consumed_only_once()
     {
         var source = SingleUseByteSource.FromBytes(Enumerable.Range(0, 1024).Select(x => (byte)(x % 256)).ToArray());
 
-        var first = source.Array();
-        var second = source.Array();
+        var first = (await source.ReadAll()).Value;
+        var second = (await source.ReadAll()).Value;
 
         first.Length.Should().Be(1024);
         second.Length.Should().Be(0, "single-use sources emit data only once");
     }
 
     [Fact]
-    public async Task ToByteSource_concatenates_without_resubscribing_runtime()
+    public async Task ToByteSource_concatenates_without_rereading_runtime()
     {
         var runtimeBytes = Enumerable.Repeat((byte)0xAA, 256).ToArray();
         var runtime = new SingleUseRuntime(runtimeBytes);
@@ -38,9 +36,9 @@ public class AppImageByteSourceTests
         var byteSourceResult = await appImage.ToByteSource();
         byteSourceResult.Should().Succeed();
 
-        var combined = byteSourceResult.Value.Array();
+        var combined = (await byteSourceResult.Value.ReadAll()).Value;
 
-        runtime.SubscriptionCount.Should().Be(1);
+        runtime.ReadCount.Should().Be(1);
         var length = byteSourceResult.Value.KnownLength();
         length.HasValue.Should().BeTrue();
         length.Value.Should().Be(combined.Length);
@@ -70,10 +68,9 @@ public class AppImageByteSourceTests
         }
 
         public Architecture Architecture => Architecture.X64;
-        public int SubscriptionCount => inner.SubscriptionCount;
-        public IObservable<byte[]> Bytes => inner.Bytes;
+        public int ReadCount => inner.ReadCount;
+        public IAsyncEnumerable<ReadOnlyMemory<byte>> Chunks => inner.Chunks;
         public Maybe<long> Length => inner.KnownLength();
-        public IDisposable Subscribe(IObserver<byte[]> observer) => inner.Subscribe(observer);
     }
 
     private sealed class SingleUseByteSource : IByteSource
@@ -92,15 +89,17 @@ public class AppImageByteSourceTests
             return new SingleUseByteSource(chunks);
         }
 
-        public int SubscriptionCount { get; private set; }
+        public int ReadCount { get; private set; }
         public Maybe<long> Length => Maybe.From(chunks.Sum(chunk => (long)chunk.Length));
 
-        public IObservable<byte[]> Bytes => Observable.Create<byte[]>(observer =>
+        public IAsyncEnumerable<ReadOnlyMemory<byte>> Chunks => Read();
+
+        private async IAsyncEnumerable<ReadOnlyMemory<byte>> Read()
         {
             bool shouldEmit;
             lock (gate)
             {
-                SubscriptionCount++;
+                ReadCount++;
                 shouldEmit = !consumed;
                 if (shouldEmit)
                 {
@@ -112,17 +111,11 @@ public class AppImageByteSourceTests
             {
                 foreach (var chunk in chunks)
                 {
-                    observer.OnNext(chunk);
+                    yield return chunk;
                 }
             }
 
-            observer.OnCompleted();
-            return Disposable.Empty;
-        });
-
-        public IDisposable Subscribe(IObserver<byte[]> observer)
-        {
-            return Bytes.Subscribe(observer);
+            await Task.CompletedTask;
         }
     }
 }

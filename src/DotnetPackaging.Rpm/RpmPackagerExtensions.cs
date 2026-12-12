@@ -31,11 +31,11 @@ public static class RpmPackagerExtensions
         var context = ProjectPackagingContext.FromProject(projectPath, log);
         if (context.IsFailure)
         {
-            return PackagingByteSource.FromFailure(context.Error);
+            return ByteSource.Failed(context.Error);
         }
 
-        return ByteSource.FromDisposableAsync(
-            () => publisher.Publish(publishRequest),
+        return ByteSource.Using(
+            _ => publisher.Publish(publishRequest),
             container => packager.FromPublishedProject(container, context.Value, options, log));
     }
 
@@ -53,7 +53,7 @@ public static class RpmPackagerExtensions
         var log = logger ?? Log.Logger;
         var resolved = context.ResolveFromDirectoryOptions(overrides ?? new FromDirectoryOptions());
         var preparedProject = context.EnrichPublishedProjectWithProjectAssets(publishedProject);
-        return PackagingByteSource.FromResultFactory(() => packager.Pack(preparedProject, resolved, log));
+        return ByteSource.Defer(_ => packager.Pack(preparedProject, resolved, log));
     }
 
     public static Task<Result> PackPublishedProject(

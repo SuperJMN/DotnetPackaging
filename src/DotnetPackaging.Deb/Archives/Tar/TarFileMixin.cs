@@ -19,8 +19,8 @@ public static class TarFileMixin
         var streamingLength = TryGetUstarStreamingLength(entries);
         if (streamingLength.HasValue)
         {
-            return WritingByteSource.FromWriter(
-                stream => WriteKnownLengthTarToStream(entries, stream, TarEntryFormat.Ustar),
+            return ByteSource.FromWriter(
+                (stream, cancellationToken) => WriteUstarToStream(entries, stream, cancellationToken),
                 streamingLength);
         }
 
@@ -34,12 +34,12 @@ public static class TarFileMixin
     {
         if (format == TarEntryFormat.Ustar)
         {
-            return await WriteUstarToStream(entries, stream).ConfigureAwait(false);
+            return await WriteUstarToStream(entries, stream, CancellationToken.None).ConfigureAwait(false);
         }
 
         try
         {
-            using var writer = new TarWriter(stream, format, leaveOpen: true);
+            await using var writer = new TarWriter(stream, format, leaveOpen: true);
             foreach (var entry in entries)
             {
                 var tarEntry = CreateTarEntry(entry, format);
@@ -53,11 +53,11 @@ public static class TarFileMixin
 
                     using var contentLease = content.Value;
                     tarEntry.DataStream = contentLease.Stream;
-                    writer.WriteEntry(tarEntry);
+                    await writer.WriteEntryAsync(tarEntry).ConfigureAwait(false);
                 }
                 else
                 {
-                    writer.WriteEntry(tarEntry);
+                    await writer.WriteEntryAsync(tarEntry).ConfigureAwait(false);
                 }
             }
 
@@ -69,30 +69,30 @@ public static class TarFileMixin
         }
     }
 
-    private static async Task<Result> WriteUstarToStream(IReadOnlyList<TarEntry> entries, Stream stream)
+    private static async Task<Result> WriteUstarToStream(IReadOnlyList<TarEntry> entries, Stream stream, CancellationToken cancellationToken)
     {
         try
         {
             foreach (var entry in entries)
             {
                 var header = CreateUstarHeader(entry);
-                await stream.WriteAsync(header).ConfigureAwait(false);
+                await stream.WriteAsync(header, cancellationToken).ConfigureAwait(false);
 
                 if (entry is not FileTarEntry file)
                 {
                     continue;
                 }
 
-                var write = await file.Content.WriteTo(stream).ConfigureAwait(false);
+                var write = await file.Content.WriteTo(stream, cancellationToken).ConfigureAwait(false);
                 if (write.IsFailure)
                 {
                     return Result.Failure($"Could not write tar entry '{entry.Path}': {write.Error}");
                 }
 
-                await WritePadding(stream, file.Content.KnownLength().Value).ConfigureAwait(false);
+                await WritePadding(stream, file.Content.KnownLength().Value, cancellationToken).ConfigureAwait(false);
             }
 
-            await stream.WriteAsync(new byte[TarBlockSize * 2]).ConfigureAwait(false);
+            await stream.WriteAsync(new byte[TarBlockSize * 2], cancellationToken).ConfigureAwait(false);
             return Result.Success();
         }
         catch (Exception ex)
@@ -194,12 +194,12 @@ public static class TarFileMixin
         return remainder == 0 ? length : length + TarBlockSize - remainder;
     }
 
-    private static async Task WritePadding(Stream stream, long length)
+    private static async Task WritePadding(Stream stream, long length, CancellationToken cancellationToken)
     {
         var padding = PaddedLength(length) - length;
         if (padding > 0)
         {
-            await stream.WriteAsync(new byte[(int)padding]).ConfigureAwait(false);
+            await stream.WriteAsync(new byte[(int)padding], cancellationToken).ConfigureAwait(false);
         }
     }
 

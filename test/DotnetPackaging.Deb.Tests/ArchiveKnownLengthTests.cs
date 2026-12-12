@@ -9,9 +9,9 @@ namespace DotnetPackaging.Deb.Tests;
 public class ArchiveKnownLengthTests
 {
     [Fact]
-    public void Ar_byte_source_exposes_length_when_all_entries_are_known()
+    public async Task Ar_byte_source_exposes_length_when_all_entries_are_known()
     {
-        var content = ByteSource.FromBytes([1, 2, 3]).WithLength(3);
+        var content = ByteSource.FromBytes([1, 2, 3]);
         var arFile = new ArFile(new DebArEntry("data.tar", content, Misc.RegularFileProperties()));
 
         var source = arFile.ToByteSource();
@@ -19,18 +19,18 @@ public class ArchiveKnownLengthTests
         var length = source.KnownLength();
         length.HasValue.Should().BeTrue();
         length.Value.Should().Be(72);
-        var bytes = source.Array();
+        var bytes = (await source.ReadAll()).Value;
         bytes.Length.Should().Be(72);
         ArArchiveReader.Read(bytes).Single().Data.Should().Equal(1, 2, 3);
     }
 
     [Fact]
-    public void Ustar_byte_source_streams_with_calculated_length_when_file_content_is_known()
+    public async Task Ustar_byte_source_streams_with_calculated_length_when_file_content_is_known()
     {
         var payload = new byte[] { 4, 5, 6 };
         var tarFile = new DebTarFile(new FileTarEntry(
             "./usr/bin/app",
-            ByteSource.FromBytes(payload).WithLength(payload.LongLength),
+            ByteSource.FromBytes(payload),
             Misc.ExecutableFileProperties()));
 
         var source = tarFile.ToByteSource();
@@ -38,7 +38,7 @@ public class ArchiveKnownLengthTests
         var length = source.KnownLength();
         length.HasValue.Should().BeTrue();
         length.Value.Should().Be(2048);
-        var bytes = source.Array();
+        var bytes = (await source.ReadAll()).Value;
         bytes.Length.Should().Be(2048);
 
         var entry = TarArchiveReader.ReadEntries(bytes).Single();

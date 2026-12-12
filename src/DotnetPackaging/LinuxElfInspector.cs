@@ -1,6 +1,4 @@
-using System.Reactive.Linq;
 using Zafiro.DivineBytes;
-using Zafiro.Reactive;
 
 namespace DotnetPackaging;
 
@@ -9,21 +7,11 @@ public static class LinuxElfInspector
     private const int EtExec = 2;
     private const int EtDyn = 3;
     private const int HeaderLength = 20; // Mayor longitud necesaria para verificar ELF32 y ELF64
+    private const int ExecutableCheckLength = 18;
 
-    public static async Task<Result<Architecture>> GetArchitecture(this IByteSource file)
+    public static Task<Result<Architecture>> GetArchitecture(this IByteSource file)
     {
-        return await GetArchitecture(file.Bytes);
-    }
-
-    public static IObservable<Result<Architecture>> GetArchitecture(IObservable<byte[]> byteChunks)
-    {
-        var observable = byteChunks
-            .Flatten() // Aplana los arrays en bytes individuales
-            .Take(HeaderLength) // Solo toma la cantidad de bytes necesaria para determinar la arquitectura
-            .ToArray() // Junta los bytes hasta HeaderLength
-            .Select(bytes => ParseElfHeader(bytes));
-
-        return observable;
+        return file.Take(HeaderLength).ReadAll().Bind(ParseElfHeader);
     }
 
     private static Result<Architecture> ParseElfHeader(byte[] bytes)
@@ -65,25 +53,14 @@ public static class LinuxElfInspector
         };
     }
 
-    public static IObservable<Result<bool>> IsElf(this IByteSource file)
+    public static Task<Result<bool>> IsElf(this IByteSource file)
     {
-        return IsElf(file.Bytes);
-    }
-
-    public static IObservable<Result<bool>> IsElf(IObservable<byte[]> byteChunks)
-    {
-        var observable = byteChunks
-            .Flatten() // Aplana arrays a bytes individuales
-            .Take(18) // Toma bytes suficientes para verificar ELF
-            .ToArray() // Junta todos los bytes en un array
-            .Select(bytes => CheckElfExecutable(bytes));
-
-        return observable;
+        return file.Take(ExecutableCheckLength).ReadAll().Bind(CheckElfExecutable);
     }
 
     private static Result<bool> CheckElfExecutable(byte[] bytes)
     {
-        if (bytes.Length < 18)
+        if (bytes.Length < ExecutableCheckLength)
         {
             return Result.Failure<bool>("Not enough bytes to check ELF header");
         }

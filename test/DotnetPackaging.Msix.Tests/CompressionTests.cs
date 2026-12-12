@@ -1,20 +1,64 @@
-﻿using System.Reactive.Linq;
+using System.IO.Compression;
 using DotnetPackaging.Msix.Core.Compression;
 using Xunit;
-using Zafiro.Reactive;
+using Zafiro.DivineBytes;
 
 namespace MsixPackaging.Tests;
 
 public class CompressionTests
 {
+    private const int BlockSize = 64 * 1024;
+
     [Fact]
-    public async Task Store_compression_gives_different_bytes()
+    public async Task Compression_blocks_split_the_content_in_64_KiB_blocks_and_a_terminator()
     {
-        var bytes = "hola que tal va la jodida cosa"u8.ToArray();
+        var content = Content(BlockSize * 2 + 1000);
 
-        var source = bytes.ToObservable().Buffer(10).Select(list => list.ToArray());
-        var actualBytes = await source.Compressed().ToList().Flatten();
+        var blocks = await ByteSource.FromBytes(content).CompressionBlocks();
 
-        Assert.False(bytes.SequenceEqual(actualBytes));
+        Assert.Equal(new[] { BlockSize, BlockSize, 1000, 0 }, blocks.Select(block => block.OriginalData.Length));
+        Assert.Equal(content, blocks.SelectMany(block => block.OriginalData));
+    }
+
+    [Fact]
+    public async Task Compression_blocks_inflate_to_the_original_content()
+    {
+        var content = Content(BlockSize * 3 + 17);
+
+        var blocks = await ByteSource.FromBytes(content).CompressionBlocks();
+
+        Assert.Equal(content, await Inflate(blocks.SelectMany(block => block.CompressedData).ToArray()));
+    }
+
+    [Fact]
+    public async Task Compression_blocks_do_not_depend_on_how_the_source_is_chunked()
+    {
+        var content = Content(BlockSize * 2 + 4321);
+        var oddlyChunked = ByteSource.FromBytes(content).Rechunk(1000);
+
+        var expected = await ByteSource.FromBytes(content).CompressionBlocks();
+        var actual = await oddlyChunked.CompressionBlocks();
+
+        Assert.Equal(expected.Select(block => block.CompressedData), actual.Select(block => block.CompressedData));
+    }
+
+    private static byte[] Content(int length)
+    {
+        var random = new Random(1234);
+        var bytes = new byte[length];
+        for (var i = 0; i < length; i++)
+        {
+            bytes[i] = (byte)(i % 7 == 0 ? random.Next(256) : i % 251);
+        }
+
+        return bytes;
+    }
+
+    private static async Task<byte[]> Inflate(byte[] compressed)
+    {
+        await using var deflate = new DeflateStream(new MemoryStream(compressed), CompressionMode.Decompress);
+        using var output = new MemoryStream();
+        await deflate.CopyToAsync(output);
+        return output.ToArray();
     }
 }

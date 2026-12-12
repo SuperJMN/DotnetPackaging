@@ -14,11 +14,13 @@ internal static class RuntimeFactory
         { Architecture.Arm64, new("https://github.com/AppImage/type2-runtime/releases/download/continuous/runtime-aarch64") },
     };
 
+    private static readonly HttpClient HttpClient = new();
+
     public static Task<Result<IRuntime>> Create(Architecture architecture)
     {
-        return RuntimeUrls
+        return Task.FromResult(RuntimeUrls
             .TryFind(architecture).ToResult($"Could not find architecture {architecture}")
-            .Bind(uri => uri.FromUri())
-            .Map(IRuntime (source) => new Runtime(source, architecture));
+            .Map(uri => ByteSource.FromUri(uri, HttpClient))
+            .Map(IRuntime (source) => new Runtime(source, architecture)));
     }
 }

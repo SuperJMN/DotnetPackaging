@@ -1,5 +1,4 @@
 using System.Buffers.Binary;
-using System.Reactive.Linq;
 using System.Text;
 using CSharpFunctionalExtensions;
 using DotnetPackaging.Dmg.Hfs.Builder;
@@ -248,8 +247,13 @@ internal static class DmgHfsBuilder
             return;
         }
 
-        var chunks = await source.Bytes.ToList();
-        target.AddFile(name, chunks.SelectMany(bytes => bytes).ToArray());
+        target.AddFile(name, await ReadAll(source, name));
+    }
+
+    private static async Task<byte[]> ReadAll(IByteSource source, string name)
+    {
+        var bytes = await source.ReadAll().ConfigureAwait(false);
+        return bytes.IsSuccess ? bytes.Value : throw new InvalidOperationException($"Could not read '{name}': {bytes.Error}");
     }
 
     private static Maybe<string> FindSourceInfoPlist(string sourceFolder)
@@ -278,7 +282,7 @@ internal static class DmgHfsBuilder
             var defaultBackgroundPath = Path.Combine(backgroundPath, DefaultBackgroundFileName);
             if (includeDefaultLayout && !File.Exists(defaultBackgroundPath))
             {
-                backgroundDir.AddFile(DefaultBackgroundFileName, DefaultDmgLayout.BackgroundPng.ToStream().ReadAllBytes());
+                backgroundDir.AddFile(DefaultBackgroundFileName, DefaultDmgLayout.BackgroundPngBytes);
             }
         }
 
@@ -289,7 +293,7 @@ internal static class DmgHfsBuilder
         }
         else if (includeDefaultLayout)
         {
-            builder.AddFile(DsStoreFileName, DefaultDmgLayout.DsStore.ToStream().ReadAllBytes());
+            builder.AddFile(DsStoreFileName, DefaultDmgLayout.DsStoreBytes);
         }
 
         var volumeIconPath = Path.Combine(sourceFolder, VolumeIconFileName);
@@ -378,8 +382,7 @@ internal static class DmgHfsBuilder
 
     private static async Task<Maybe<string>> CreateIcns(IIcon icon, HfsDirectory resources)
     {
-        var iconBytes = await icon.Bytes.ToList();
-        var pngBytes = iconBytes.SelectMany(bytes => bytes).ToArray();
+        var pngBytes = await ReadAll(icon, "icon");
         var size = icon.Size;
 
         if (size > 1024)
@@ -587,20 +590,4 @@ internal static class DmgHfsBuilder
         return string.IsNullOrWhiteSpace(cleaned) ? "App" : cleaned;
     }
 
-}
-
-/// <summary>
-/// Stream extension methods.
-/// </summary>
-internal static class StreamExtensionsDmg
-{
-    public static byte[] ReadAllBytes(this Stream stream)
-    {
-        if (stream is MemoryStream ms)
-            return ms.ToArray();
-
-        using var memoryStream = new MemoryStream();
-        stream.CopyTo(memoryStream);
-        return memoryStream.ToArray();
-    }
 }

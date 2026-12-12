@@ -39,7 +39,7 @@ namespace DotnetPackaging.Formats.Dmg.Udif
 
             while (true)
             {
-                int read = input.Read(buffer, 0, ChunkSize);
+                int read = input.ReadAtLeast(buffer, ChunkSize, throwOnEndOfStream: false);
                 if (read == 0) break;
 
                 // Compress chunk

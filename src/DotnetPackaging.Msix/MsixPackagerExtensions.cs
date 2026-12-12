@@ -29,9 +29,9 @@ public static class MsixPackagerExtensions
             ? BuildMetadata(metadataConfigure)
             : Maybe<AppManifestMetadata>.None;
 
-        return ByteSource.FromDisposableAsync(
-            () => publisher.Publish(publishRequest),
-            container => packager.Pack(container, metadata, signingOptions, sourceIcon, logger));
+        return ByteSource.Using(
+            _ => publisher.Publish(publishRequest),
+            container => ByteSource.Defer(_ => packager.Pack(container, metadata, signingOptions, sourceIcon, logger)));
     }
 
     public static Task<Result> PackProject(
@@ -65,7 +65,7 @@ public static class MsixPackagerExtensions
             ? BuildMetadata(metadataConfigure)
             : Maybe<AppManifestMetadata>.None;
 
-        return PackagingByteSource.FromResultFactory(() => packager.Pack(publishedProject, metadata, signingOptions, sourceIcon, logger));
+        return ByteSource.Defer(_ => packager.Pack(publishedProject, metadata, signingOptions, sourceIcon, logger));
     }
 
     public static Task<Result> PackPublishedProject(

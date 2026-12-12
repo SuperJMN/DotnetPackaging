@@ -96,9 +96,7 @@ public class ExePackagingServiceTests
             Serilog.Log.Logger);
 
         logo.HasValue.Should().BeTrue();
-        await using var stream = logo.Value.ToStreamSeekable();
-        using var reader = new StreamReader(stream);
-        (await reader.ReadToEndAsync()).Should().Be("png:Assets/logo.png");
+        (await logo.Value.ReadAllText()).Value.Should().Be("png:Assets/logo.png");
     }
 
     [Fact]
@@ -123,9 +121,7 @@ public class ExePackagingServiceTests
                 Serilog.Log.Logger);
 
             logo.HasValue.Should().BeTrue();
-            await using var stream = logo.Value.ToStreamSeekable();
-            using var reader = new StreamReader(stream);
-            (await reader.ReadToEndAsync()).Should().Be("repo-logo");
+            (await logo.Value.ReadAllText()).Value.Should().Be("repo-logo");
         }
         finally
         {

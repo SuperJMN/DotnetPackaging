@@ -101,6 +101,27 @@ public class MsixPackagerTests
     }
 
     [Fact]
+    public async Task EveryEntryRecordsTheSizeAndCrcOfItsContent()
+    {
+        var packagePath = await BuildPackage("ValidExe");
+
+        using var archive = ZipFile.OpenRead(packagePath);
+        Assert.Contains(archive.Entries, entry => entry.FullName == "[Content_Types].xml");
+        Assert.Contains(archive.Entries, entry => entry.FullName == "AppxBlockMap.xml");
+        Assert.All(archive.Entries, entry =>
+        {
+            using var content = new MemoryStream();
+            using (var stream = entry.Open())
+            {
+                stream.CopyTo(content);
+            }
+
+            Assert.Equal(entry.Length, content.Length);
+            Assert.Equal(entry.Crc32, System.IO.Hashing.Crc32.HashToUInt32(content.ToArray()));
+        });
+    }
+
+    [Fact]
     public async Task CentralDirectoryUsesZip64Layout()
     {
         var packagePath = await BuildPackage("ValidExe");
