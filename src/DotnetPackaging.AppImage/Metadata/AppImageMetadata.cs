@@ -67,12 +67,13 @@ public class AppImageMetadata
             Homepage = Homepage,
             Icon = Maybe<string>.From(PackageName), // Use package name as icon
             Screenshots = Screenshots,
-            DesktopId = Maybe<string>.From($"{PackageName}.desktop")
+            DesktopId = Maybe<string>.From(DesktopFileName)
         };
     }
 
-    public string DesktopFileName => $"{PackageName}.desktop";
-    public string AppDataFileName => $"{PackageName}.appdata.xml";
+    // AppStream requires the desktop file and the metainfo file to be named after the component id
+    public string DesktopFileName => $"{AppId}.desktop";
+    public string AppDataFileName => $"{AppId}.appdata.xml";
     public string AppImageFileName => $"{PackageName}.AppImage";
     public string IconName => PackageName;
 }

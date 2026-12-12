@@ -102,7 +102,7 @@ public class AppImageEndToEndTests
 
         var files = await PackAndReadFiles(root, new AppImagePackagerMetadata());
 
-        Encoding.UTF8.GetString(files["/sampleapp.desktop"]!).Should().Contain("Icon=sampleapp\n");
+        Encoding.UTF8.GetString(files["/com.sampleapp.desktop"]!).Should().Contain("Icon=sampleapp\n");
         files["/sampleapp.png"].Should().Equal(Helpers.CreateFilledBytes(64, 0x42));
         Encoding.UTF8.GetString(files["/sampleapp.svg"]!).Should().Be("<svg>minimal-icon-content</svg>");
     }
@@ -143,8 +143,8 @@ public class AppImageEndToEndTests
 
         var files = await PackAndReadFiles(root, new AppImagePackagerMetadata());
 
-        var desktopEntry = Encoding.UTF8.GetString(files["/sampleapp.desktop"]!);
-        var appStream = Encoding.UTF8.GetString(files["/usr/share/metainfo/sampleapp.appdata.xml"]!);
+        var desktopEntry = Encoding.UTF8.GetString(files["/com.sampleapp.desktop"]!);
+        var appStream = Encoding.UTF8.GetString(files["/usr/share/metainfo/com.sampleapp.appdata.xml"]!);
         desktopEntry.Should().NotContain("Comment=");
         appStream.Should().Contain("<summary>SampleApp</summary>");
         appStream.Should().NotContain("<description>");
@@ -173,10 +173,81 @@ public class AppImageEndToEndTests
 
         var files = await PackAndReadFiles(root, metadata);
 
-        var desktopEntry = Encoding.UTF8.GetString(files["/sampleapp.desktop"]!);
-        var appStream = Encoding.UTF8.GetString(files["/usr/share/metainfo/sampleapp.appdata.xml"]!);
+        var desktopEntry = Encoding.UTF8.GetString(files["/com.sampleapp.desktop"]!);
+        var appStream = Encoding.UTF8.GetString(files["/usr/share/metainfo/com.sampleapp.appdata.xml"]!);
         desktopEntry.Should().Contain("Comment=Computes FIFO stock valuations\n");
         appStream.Should().Contain("<p>Computes FIFO stock valuations</p>");
+    }
+
+    [Fact]
+    public async Task Pack_names_the_desktop_entry_and_appstream_files_after_the_application_id()
+    {
+        var root = Helpers.CreateApplicationRoot();
+        var metadata = new AppImagePackagerMetadata();
+        metadata.PackageOptions.WithId("io.github.example.sampleapp");
+
+        var files = await PackAndReadFiles(root, metadata);
+
+        files.Should().ContainKeys(
+            "/io.github.example.sampleapp.desktop",
+            "/usr/share/applications/io.github.example.sampleapp.desktop",
+            "/usr/share/metainfo/io.github.example.sampleapp.appdata.xml");
+        files["/usr/share/applications/io.github.example.sampleapp.desktop"].Should().Equal(files["/io.github.example.sampleapp.desktop"]);
+        var appStream = Encoding.UTF8.GetString(files["/usr/share/metainfo/io.github.example.sampleapp.appdata.xml"]!);
+        appStream.Should().Contain("<id>io.github.example.sampleapp</id>");
+        appStream.Should().Contain("<launchable type=\"desktop-id\">io.github.example.sampleapp.desktop</launchable>");
+    }
+
+    [Fact]
+    public async Task Pack_without_categories_declares_the_utility_category()
+    {
+        var root = Helpers.CreateApplicationRoot();
+
+        var files = await PackAndReadFiles(root, new AppImagePackagerMetadata());
+
+        Encoding.UTF8.GetString(files["/com.sampleapp.desktop"]!).Should().Contain("Categories=Utility;\n");
+    }
+
+    [Fact]
+    public async Task Pack_keeps_the_supplied_categories()
+    {
+        var root = Helpers.CreateApplicationRoot();
+        var metadata = new AppImagePackagerMetadata();
+        metadata.PackageOptions.WithCategories(new Categories(MainCategory.Office, AdditionalCategory.Finance));
+
+        var files = await PackAndReadFiles(root, metadata);
+
+        Encoding.UTF8.GetString(files["/com.sampleapp.desktop"]!).Should().Contain("Categories=Office;Finance;\n");
+    }
+
+    [Fact]
+    public async Task Pack_warns_when_the_application_id_is_not_reverse_dns()
+    {
+        var root = Helpers.CreateApplicationRoot();
+        var sink = new CollectingSink();
+        var logger = new LoggerConfiguration().WriteTo.Sink(sink).CreateLogger();
+
+        var result = await new AppImagePackager(new FakeRuntimeProvider()).Pack(root, new AppImagePackagerMetadata(), logger);
+
+        result.Should().Succeed();
+        sink.Events.Should().Contain(logEvent => logEvent.Level == LogEventLevel.Warning
+                                                 && logEvent.RenderMessage().Contains("reverse-DNS")
+                                                 && logEvent.RenderMessage().Contains("com.sampleapp"));
+    }
+
+    [Fact]
+    public async Task Pack_does_not_warn_about_a_reverse_dns_application_id()
+    {
+        var root = Helpers.CreateApplicationRoot();
+        var sink = new CollectingSink();
+        var logger = new LoggerConfiguration().WriteTo.Sink(sink).CreateLogger();
+        var metadata = new AppImagePackagerMetadata();
+        metadata.PackageOptions.WithId("io.github.example.sampleapp");
+
+        var result = await new AppImagePackager(new FakeRuntimeProvider()).Pack(root, metadata, logger);
+
+        result.Should().Succeed();
+        sink.Events.Should().NotContain(logEvent => logEvent.RenderMessage().Contains("reverse-DNS"));
     }
 
     private static async Task<Dictionary<string, byte[]?>> PackAndReadFiles(IContainer root, AppImagePackagerMetadata metadata)
