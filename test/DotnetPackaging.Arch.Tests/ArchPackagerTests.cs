@@ -77,6 +77,30 @@ public class ArchPackagerTests
     }
 
     [Fact]
+    public async Task Appstream_metadata_without_descriptions_falls_back_to_the_name_and_omits_placeholders()
+    {
+        var archive = await BuildArchive();
+        var metainfo = archive.Single(entry => entry.Name == "usr/share/metainfo/sample.metainfo.xml").Text;
+
+        metainfo.Should().Contain("<summary>Sample</summary>");
+        metainfo.Should().NotContain("<description>");
+        metainfo.Should().NotContain("<url");
+        metainfo.Should().NotContain("No value");
+    }
+
+    [Fact]
+    public async Task Appstream_metadata_includes_the_supplied_summary_and_description()
+    {
+        var archive = await BuildArchive(options => options
+            .WithSummary("Sample summary")
+            .WithDescription("Sample long description"));
+        var metainfo = archive.Single(entry => entry.Name == "usr/share/metainfo/sample.metainfo.xml").Text;
+
+        metainfo.Should().Contain("<summary>Sample summary</summary>");
+        metainfo.Should().Contain("<p>Sample long description</p>");
+    }
+
+    [Fact]
     public async Task Service_package_contains_unit_and_install_hook()
     {
         var archive = await BuildArchive(options => options.WithService());

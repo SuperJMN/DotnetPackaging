@@ -233,23 +233,11 @@ public static class BuildUtils
         return Maybe.From(DefaultMaintainer);
     }
 
+    // No placeholder text: formats that require a description choose their own fallback (usually the application name)
     private static Maybe<string> ResolveDescription(FromDirectoryOptions setup)
     {
-        if (setup.Description.HasValue)
-        {
-            return setup.Description;
-        }
-
-        if (setup.Comment.HasValue)
-        {
-            return setup.Comment;
-        }
-
-        if (setup.Summary.HasValue)
-        {
-            return setup.Summary;
-        }
-
-        return Maybe.From("No description provided");
+        return setup.Description
+            .Or(setup.Comment)
+            .Or(setup.Summary);
     }
 }

@@ -5,6 +5,7 @@ using CSharpFunctionalExtensions;
 using DotnetPackaging.AppImage.Core;
 using DotnetPackaging.AppImage.Metadata;
 using DotnetPackaging;
+using Serilog;
 using Zafiro.DivineBytes;
 using Zafiro.DivineBytes.Unix;
 
@@ -22,7 +23,8 @@ internal class AppImageFactory
     public async Task<Result<AppImageContainer>> Create(
         IContainer applicationRoot,
         AppImageMetadata appImageMetadata,
-        AppImageOptions? options = null)
+        AppImageOptions? options = null,
+        ILogger? logger = null)
     {
         var effectiveOptions = options ?? new AppImageOptions();
 
@@ -44,7 +46,7 @@ internal class AppImageFactory
             Architecture = architecture.Value,
         };
 
-        var planResult = await BuildPlanInternal(applicationRoot, appImageMetadata, executable.Resource, effectiveOptions);
+        var planResult = await BuildPlanInternal(applicationRoot, appImageMetadata, executable.Resource, effectiveOptions, logger ?? Log.Logger);
         if (planResult.IsFailure)
         {
             return Result.Failure<AppImageContainer>(planResult.Error);
@@ -72,10 +74,11 @@ internal class AppImageFactory
         AppImageMetadata appImageMetadata,
         INamedByteSourceWithPath executable,
         Architecture architecture,
-        AppImageOptions? options = null)
+        AppImageOptions? options = null,
+        ILogger? logger = null)
     {
         var effectiveOptions = options ?? new AppImageOptions();
-        var planResult = await BuildPlanInternal(applicationRoot, appImageMetadata, executable, effectiveOptions);
+        var planResult = await BuildPlanInternal(applicationRoot, appImageMetadata, executable, effectiveOptions, logger ?? Log.Logger);
         if (planResult.IsFailure)
         {
             return Result.Failure<AppImageContainer>(planResult.Error);
@@ -108,10 +111,11 @@ internal class AppImageFactory
     public async Task<Result<IContainer>> BuildAppDir(
         IContainer applicationRoot,
         AppImageMetadata appImageMetadata,
-        AppImageOptions? options = null)
+        AppImageOptions? options = null,
+        ILogger? logger = null)
     {
         var effectiveOptions = options ?? new AppImageOptions();
-        var planResult = await BuildPlan(applicationRoot, appImageMetadata, effectiveOptions);
+        var planResult = await BuildPlan(applicationRoot, appImageMetadata, effectiveOptions, logger);
         if (planResult.IsFailure)
         {
             return Result.Failure<IContainer>(planResult.Error);
@@ -123,7 +127,8 @@ internal class AppImageFactory
     public async Task<Result<AppImageBuildPlan>> BuildPlan(
         IContainer applicationRoot,
         AppImageMetadata appImageMetadata,
-        AppImageOptions? options = null)
+        AppImageOptions? options = null,
+        ILogger? logger = null)
     {
         var effectiveOptions = options ?? new AppImageOptions();
         var executableResult = await GetExecutable(applicationRoot);
@@ -132,7 +137,7 @@ internal class AppImageFactory
             return Result.Failure<AppImageBuildPlan>(executableResult.Error);
         }
 
-        return await BuildPlanInternal(applicationRoot, appImageMetadata, executableResult.Value, effectiveOptions);
+        return await BuildPlanInternal(applicationRoot, appImageMetadata, executableResult.Value, effectiveOptions, logger ?? Log.Logger);
     }
 
     // New: create directly from an AppDir-shaped container (no file synthesis, no icon heuristics)
@@ -166,10 +171,18 @@ internal class AppImageFactory
         IContainer applicationRoot,
         AppImageMetadata appImageMetadata,
         INamedByteSource executable,
-        AppImageOptions options)
+        AppImageOptions options,
+        ILogger logger)
     {
         var executableName = executable.Name;
         var execTargetPath = $"/usr/bin/{executableName}";
+
+        if (appImageMetadata.Description.HasNoValue)
+        {
+            logger.Warning(
+                "No description supplied for the AppImage '{AppName}': the AppStream metadata omits <description>, which AppStream validators (appstreamcli validate) and AppImage catalogs require. Provide a description to publish complete metadata",
+                appImageMetadata.AppName);
+        }
 
         var desktopFile = appImageMetadata.ToDesktopFile(execTargetPath);
 
@@ -198,6 +211,14 @@ internal class AppImageFactory
 
         var iconName = options.IconNameOverride.GetValueOrDefault(appImageMetadata.IconName);
         var iconPlan = ResolveIcons(applicationRoot, iconName, appImageMetadata.Icon);
+
+        if (iconPlan.IconFiles.Count == 0)
+        {
+            logger.Warning(
+                "No icon found for the AppImage: '{DesktopFile}' declares Icon={IconName}, but no matching .png or .svg icon can be placed at the AppDir root. The AppImage will lack an icon for desktop integration and will not pass AppImage catalog checks. Provide an icon explicitly or add icon.png/icon.svg to the application directory",
+                appImageMetadata.DesktopFileName,
+                iconName);
+        }
 
         foreach (var icon in iconPlan.IconFiles)
         {
@@ -236,6 +257,7 @@ internal class AppImageFactory
         return Task.FromResult(planResult);
     }
 
+    // The icon named by the desktop entry's Icon= key must also sit at the AppDir root (AppImage specification)
     private static IconSet ResolveIcons(IContainer applicationRoot, string iconName, Maybe<IIcon> explicitIcon)
     {
         return explicitIcon
@@ -243,12 +265,16 @@ internal class AppImageFactory
                 new Dictionary<string, IByteSource>(StringComparer.Ordinal)
                 {
                     [$"usr/share/icons/hicolor/256x256/apps/{iconName}.png"] = icon,
+                    [$"{iconName}.png"] = icon,
                 },
                 Maybe<IByteSource>.From(icon)))
             .GetValueOrDefault(() =>
             {
                 var discovered = IconDiscovery.Discover(applicationRoot, iconName);
-                return new IconSet(discovered.IconFiles, discovered.DirIcon);
+                var iconFiles = new Dictionary<string, IByteSource>(discovered.IconFiles, StringComparer.Ordinal);
+                discovered.Png.Execute(png => iconFiles[$"{iconName}.png"] = png);
+                discovered.Svg.Execute(svg => iconFiles[$"{iconName}.svg"] = svg);
+                return new IconSet(iconFiles, discovered.DirIcon);
             });
     }
 

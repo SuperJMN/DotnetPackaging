@@ -102,7 +102,7 @@ Packaging formats: status and details
   - Status: supported and used. Library: src/DotnetPackaging.AppImage (net10.0).
   - How it works: builds an AppDir from a published app directory, generates AppRun, .desktop and AppStream files, discovers icons, then creates a SquashFS and concatenates the official AppImage runtime.
   - Runtime retrieval: downloads AppImageKit runtime per architecture (x86_64/armhf/aarch64) via RuntimeFactory. No external tools required (no linuxdeploy, no appimagetool).
-  - Icon strategy: automatic discovery under the provided directory; if none, falls back to common names (icon.svg, icon-512.png, icon-256.png, icon.png). Optionally writes .DirIcon.
+  - Icon strategy: automatic discovery under the provided directory; if none, falls back to common names (icon.svg, icon-512.png, icon-256.png, icon.png). The resolved icon is written at the AppDir root as <icon-name>.png/.svg (the name in the .desktop Icon= key), under usr/share/icons/hicolor and as .DirIcon; a warning is logged when no icon can be found.
   - Debugging: set DOTNETPACKAGING_VERBOSE=1 (or pass --verbose) for detailed logs; DOTNETPACKAGING_DEBUG=1 is also accepted.
 - Debian .deb (Linux)
   - Status: supported and used. Library: src/DotnetPackaging.Deb.

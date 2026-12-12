@@ -51,7 +51,7 @@ public sealed class AppImagePackager
                     log);
 
                 var appImageMetadata = ToAppImageMetadata(packageMetadata, setup.Icon);
-                var appImageResult = await factory.Create(container, appImageMetadata, tuple.exec, tuple.arch, appImageOptions);
+                var appImageResult = await factory.Create(container, appImageMetadata, tuple.exec, tuple.arch, appImageOptions, log);
                 return await appImageResult.Bind(appImage => appImage.ToByteSource());
             });
     }
