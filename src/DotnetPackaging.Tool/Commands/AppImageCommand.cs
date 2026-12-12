@@ -70,7 +70,7 @@ public static class AppImageCommand
                 {
                     Summary = options.Summary,
                     Comment = options.Comment,
-                    Description = options.Comment, // use comment if no separate description is provided
+                    Description = options.Comment.Or(options.Summary), // no separate description option: same fallback as from-directory
                     Version = options.Version,
                     Homepage = options.HomePage.Map(u => u.ToString()),
                     ProjectLicense = options.License,
@@ -145,7 +145,7 @@ public static class AppImageCommand
         var root = container.AsRoot();
 
         return BuildAppImageMetadata(options, root, Maybe<ApplicationInfo>.None, logger)
-            .Bind(metadata => new AppImageFactory().BuildAppDir(root, metadata))
+            .Bind(metadata => new AppImageFactory().BuildAppDir(root, metadata, logger: logger))
             .Bind(rootDir => rootDir.WriteTo(outputDir.FullName))
             .WriteResult();
     }

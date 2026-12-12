@@ -131,6 +131,7 @@ public class AppImageEndToEndTests
 
         result.Should().Succeed();
         sink.Events.Should().Contain(logEvent => logEvent.Level == LogEventLevel.Warning
+                                                 && logEvent.RenderMessage().Contains("icon")
                                                  && logEvent.RenderMessage().Contains("AppImage")
                                                  && logEvent.RenderMessage().Contains("sampleapp"));
     }

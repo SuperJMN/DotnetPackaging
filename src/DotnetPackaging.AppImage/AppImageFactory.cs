@@ -176,15 +176,11 @@ internal class AppImageFactory
     {
         var executableName = executable.Name;
         var execTargetPath = $"/usr/bin/{executableName}";
+        var iconName = options.IconNameOverride.GetValueOrDefault(appImageMetadata.IconName);
 
-        if (appImageMetadata.Description.HasNoValue)
-        {
-            logger.Warning(
-                "No description supplied for the AppImage '{AppName}': the AppStream metadata omits <description>, which AppStream validators (appstreamcli validate) and AppImage catalogs require. Provide a description to publish complete metadata",
-                appImageMetadata.AppName);
-        }
-
+        // Icon= must name the icon placed at the AppDir root, including when the icon name is overridden
         var desktopFile = appImageMetadata.ToDesktopFile(execTargetPath);
+        desktopFile.Icon = Maybe.From(iconName);
 
         var appRunContent = Utf8ByteSource($"#!/bin/bash\nexec \"$APPDIR/usr/bin/{executableName}\" \"$@\"");
         var desktopContent = Utf8ByteSource(MetadataGenerator.DesktopFileContents(desktopFile));
@@ -209,7 +205,6 @@ internal class AppImageFactory
             files[appFile.Key] = appFile.Value;
         }
 
-        var iconName = options.IconNameOverride.GetValueOrDefault(appImageMetadata.IconName);
         var iconPlan = ResolveIcons(applicationRoot, iconName, appImageMetadata.Icon);
 
         if (iconPlan.IconFiles.Count == 0)
