@@ -33,7 +33,7 @@ public static class ExePackagerExtensions
         var context = ProjectPackagingContext.FromProject(projectPath, log);
         if (context.IsFailure)
         {
-            return PackagingByteSource.FromFailure(context.Error);
+            return ByteSource.Failed(context.Error);
         }
 
         if (metadata.RuntimeIdentifier.HasNoValue && publishRequest.Rid.HasValue)
@@ -43,9 +43,9 @@ public static class ExePackagerExtensions
 
         ApplyProjectDefaults(metadata, context.Value);
 
-        return ByteSource.FromDisposableAsync(
-            () => publisher.Publish(publishRequest),
-            container => packager.Pack(container, metadata));
+        return ByteSource.Using(
+            _ => publisher.Publish(publishRequest),
+            container => ByteSource.Defer(_ => packager.Pack(container, metadata)));
     }
 
     public static IByteSource FromPublishedProject(
@@ -62,7 +62,7 @@ public static class ExePackagerExtensions
         var metadata = new ExePackagerMetadata();
         configure?.Invoke(metadata);
         ApplyProjectDefaults(metadata, context);
-        return PackagingByteSource.FromResultFactory(() => packager.Pack(publishedProject, metadata));
+        return ByteSource.Defer(_ => packager.Pack(publishedProject, metadata));
     }
 
     public static Task<Result> PackPublishedProject(

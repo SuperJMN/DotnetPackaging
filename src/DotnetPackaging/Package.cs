@@ -17,10 +17,8 @@ public sealed class Package : IPackage
 
     public string Name { get; }
 
-    public IObservable<byte[]> Bytes => source.Bytes;
+    public IAsyncEnumerable<ReadOnlyMemory<byte>> Chunks => source.Chunks;
     public Maybe<long> Length => source.Length;
-
-    public IDisposable Subscribe(IObserver<byte[]> observer) => source.Subscribe(observer);
 
     public void Dispose()
     {

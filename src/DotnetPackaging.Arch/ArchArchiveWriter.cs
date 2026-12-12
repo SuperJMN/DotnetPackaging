@@ -21,18 +21,18 @@ internal static class ArchArchiveWriter
         {
             await using (var tarStream = File.Open(tarFile.Path, FileMode.CreateNew, FileAccess.Write, FileShare.None))
             {
-                using var tar = new TarWriter(tarStream, TarEntryFormat.Gnu, leaveOpen: true);
+                await using var tar = new TarWriter(tarStream, TarEntryFormat.Gnu, leaveOpen: true);
                 foreach (var item in layout.Entries)
                 {
                     if (item.IsDirectory)
                     {
-                        tar.WriteEntry(new GnuTarEntry(TarEntryType.Directory, item.Path + "/")
+                        await tar.WriteEntryAsync(new GnuTarEntry(TarEntryType.Directory, item.Path + "/")
                         {
                             Mode = (UnixFileMode)item.Mode,
                             Uid = 0,
                             Gid = 0,
                             ModificationTime = metadata.ModificationTime.UtcDateTime,
-                        });
+                        }).ConfigureAwait(false);
                         continue;
                     }
 
@@ -53,7 +53,7 @@ internal static class ArchArchiveWriter
                         Gid = 0,
                         ModificationTime = metadata.ModificationTime.UtcDateTime,
                     };
-                    tar.WriteEntry(entry);
+                    await tar.WriteEntryAsync(entry).ConfigureAwait(false);
                 }
             }
             await using var file = File.Open(output.Path, FileMode.CreateNew, FileAccess.Write, FileShare.None);

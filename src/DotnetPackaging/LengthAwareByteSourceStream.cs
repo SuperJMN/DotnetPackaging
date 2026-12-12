@@ -1,35 +1,17 @@
-using System.Threading.Channels;
-using Zafiro.DivineBytes;
-
 namespace DotnetPackaging;
 
-internal sealed class LengthAwareByteSourceStream : Stream
+/// <summary>
+/// The stream of <see cref="Zafiro.DivineBytes.ByteSourceExtensions.ToStream"/> with the length the source states,
+/// for APIs that ask <see cref="Stream.Length"/> of a stream they read to its end.
+/// </summary>
+internal sealed class LengthAwareByteSourceStream(Stream inner, long length) : Stream
 {
-    private readonly IByteSource source;
-    private readonly Channel<byte[]> chunks;
-    private readonly CancellationTokenSource cancellation = new();
-    private readonly Task producer;
-    private byte[]? current;
-    private int currentOffset;
     private long position;
-    private bool disposed;
 
-    public LengthAwareByteSourceStream(IByteSource source, long length)
-    {
-        this.source = source;
-        Length = length;
-        chunks = Channel.CreateBounded<byte[]>(new BoundedChannelOptions(4)
-        {
-            SingleReader = true,
-            SingleWriter = true
-        });
-        producer = Task.Run(Produce);
-    }
-
-    public override bool CanRead => !disposed;
+    public override bool CanRead => inner.CanRead;
     public override bool CanSeek => false;
     public override bool CanWrite => false;
-    public override long Length { get; }
+    public override long Length => length;
 
     public override long Position
     {
@@ -39,43 +21,22 @@ internal sealed class LengthAwareByteSourceStream : Stream
 
     public override int Read(byte[] buffer, int offset, int count)
     {
-        ArgumentNullException.ThrowIfNull(buffer);
-        if (offset < 0 || count < 0 || offset + count > buffer.Length)
-        {
-            throw new ArgumentOutOfRangeException(nameof(count));
-        }
+        return Advance(inner.Read(buffer, offset, count));
+    }
 
-        if (count == 0)
-        {
-            return 0;
-        }
+    public override int Read(Span<byte> buffer)
+    {
+        return Advance(inner.Read(buffer));
+    }
 
-        ThrowIfDisposed();
+    public override async Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken)
+    {
+        return Advance(await inner.ReadAsync(buffer.AsMemory(offset, count), cancellationToken).ConfigureAwait(false));
+    }
 
-        var totalRead = 0;
-        while (totalRead < count)
-        {
-            if (!EnsureCurrentChunk())
-            {
-                break;
-            }
-
-            var available = current!.Length - currentOffset;
-            var toCopy = Math.Min(count - totalRead, available);
-            Buffer.BlockCopy(current, currentOffset, buffer, offset + totalRead, toCopy);
-
-            currentOffset += toCopy;
-            totalRead += toCopy;
-            position += toCopy;
-
-            if (currentOffset == current.Length)
-            {
-                current = null;
-                currentOffset = 0;
-            }
-        }
-
-        return totalRead;
+    public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+    {
+        return Advance(await inner.ReadAsync(buffer, cancellationToken).ConfigureAwait(false));
     }
 
     public override void Flush()
@@ -86,81 +47,24 @@ internal sealed class LengthAwareByteSourceStream : Stream
     public override void SetLength(long value) => throw new NotSupportedException();
     public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
 
+    public override ValueTask DisposeAsync()
+    {
+        return inner.DisposeAsync();
+    }
+
     protected override void Dispose(bool disposing)
     {
-        if (disposing && !disposed)
+        if (disposing)
         {
-            disposed = true;
-            cancellation.Cancel();
-            chunks.Writer.TryComplete();
-            try
-            {
-                producer.Wait(TimeSpan.FromSeconds(1));
-            }
-            catch
-            {
-            }
-
-            cancellation.Dispose();
+            inner.Dispose();
         }
 
         base.Dispose(disposing);
     }
 
-    private bool EnsureCurrentChunk()
+    private int Advance(int read)
     {
-        while (current is null || currentOffset == current.Length)
-        {
-            current = null;
-            currentOffset = 0;
-
-            try
-            {
-                if (!chunks.Reader.WaitToReadAsync(cancellation.Token).AsTask().GetAwaiter().GetResult())
-                {
-                    return false;
-                }
-
-                if (chunks.Reader.TryRead(out var next))
-                {
-                    current = next;
-                }
-            }
-            catch (OperationCanceledException)
-            {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
-    private void Produce()
-    {
-        try
-        {
-            using var subscription = source.Bytes.Subscribe(
-                chunk => chunks.Writer.WriteAsync(chunk, cancellation.Token).AsTask().GetAwaiter().GetResult(),
-                ex => chunks.Writer.TryComplete(ex),
-                () => chunks.Writer.TryComplete());
-
-            chunks.Reader.Completion.Wait(cancellation.Token);
-        }
-        catch (OperationCanceledException)
-        {
-            chunks.Writer.TryComplete();
-        }
-        catch (Exception ex)
-        {
-            chunks.Writer.TryComplete(ex);
-        }
-    }
-
-    private void ThrowIfDisposed()
-    {
-        if (disposed)
-        {
-            throw new ObjectDisposedException(nameof(LengthAwareByteSourceStream));
-        }
+        position += read;
+        return read;
     }
 }

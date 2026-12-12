@@ -108,9 +108,6 @@ public class AppImageBuildPlanTests
 
     private static async Task<string> ReadAllText(INamedByteSource source)
     {
-        await using var stream = source.ToStreamSeekable();
-        stream.Position = 0;
-        using var reader = new StreamReader(stream, Encoding.UTF8, leaveOpen: true);
-        return await reader.ReadToEndAsync();
+        return (await source.ReadAllText()).Value;
     }
 }

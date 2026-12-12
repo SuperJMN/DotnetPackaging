@@ -12,7 +12,7 @@ internal static class SquashFS
 
         return root
             .Bind(directory => Result.Try(() => SquashFsImage.Create(directory, DateTimeOffset.UtcNow)))
-            .Map(bytes => ByteSource.FromBytes(bytes).WithLength(bytes.LongLength));
+            .Map(bytes => ByteSource.FromBytes(bytes));
     }
 
     private static async Task<Result<SquashFsDirectory>> ToNode(UnixDirectory unixDir)

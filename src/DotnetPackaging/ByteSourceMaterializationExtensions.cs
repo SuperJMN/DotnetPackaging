@@ -20,7 +20,7 @@ public static class ByteSourceMaterializationExtensions
         if (length.HasValue)
         {
             return Result.Success(new ByteSourceReadLease(
-                new LengthAwareByteSourceStream(source, length.Value),
+                new LengthAwareByteSourceStream(source.ToStream(), length.Value),
                 length.Value));
         }
 
@@ -50,7 +50,7 @@ public static class ByteSourceMaterializationExtensions
         try
         {
             await using var stream = File.Open(file.Path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
-            var write = await source.WriteTo(stream, cancellationToken: cancellationToken).ConfigureAwait(false);
+            var write = await source.WriteTo(stream, cancellationToken).ConfigureAwait(false);
             if (write.IsFailure)
             {
                 file.Dispose();
@@ -68,6 +68,6 @@ public static class ByteSourceMaterializationExtensions
 
     public static IByteSource FromTempFileFactory(Func<Task<Result<MaterializedByteSourceFile>>> factory)
     {
-        return ByteSource.FromDisposableAsync(factory, file => file.ToByteSource());
+        return ByteSource.Using(_ => factory(), file => file.ToByteSource());
     }
 }

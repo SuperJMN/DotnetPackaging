@@ -32,11 +32,11 @@ public static class DmgPackagerExtensions
         var context = ProjectPackagingContext.FromProject(projectPath, log);
         if (context.IsFailure)
         {
-            return PackagingByteSource.FromFailure(context.Error);
+            return ByteSource.Failed(context.Error);
         }
 
-        return ByteSource.FromDisposableAsync(
-            () => publisher.Publish(publishRequest),
+        return ByteSource.Using(
+            _ => publisher.Publish(publishRequest),
             container => packager.FromPublishedProject(container, context.Value, metadata, log));
     }
 
@@ -55,11 +55,11 @@ public static class DmgPackagerExtensions
         var resolved = ResolveFromProject(metadata ?? new DmgPackagerMetadata(), context);
         if (publishedProject is DisposableDirectoryContainer publishedDirectory)
         {
-            return PackagingByteSource.FromResultFactory(() =>
+            return ByteSource.Defer(_ =>
                 packager.PackDirectory(new DirectoryInfo(publishedDirectory.OutputPath), resolved, log));
         }
 
-        return PackagingByteSource.FromResultFactory(() => packager.Pack(publishedProject, resolved, log));
+        return ByteSource.Defer(_ => packager.Pack(publishedProject, resolved, log));
     }
 
     public static Task<Result> PackPublishedProject(

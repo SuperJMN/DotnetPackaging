@@ -20,7 +20,7 @@ internal static class RpmPackager
         try
         {
             var bytes = await RpmArchiveWriter.Build(metadata, layout).ConfigureAwait(false);
-            return bytes.Map(data => ByteSource.FromBytes(data).WithLength(data.LongLength));
+            return bytes.Map(data => ByteSource.FromBytes(data));
         }
         catch (Exception ex)
         {

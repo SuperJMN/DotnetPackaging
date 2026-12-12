@@ -36,7 +36,7 @@ public class AppImageEndToEndTests
         var container = result.Value;
 
         container.Runtime.Architecture.Should().Be(Architecture.X64);
-        ReadAllText(container.Runtime).Should().Be("FAKE_RUNTIME");
+        (await ReadAllText(container.Runtime)).Should().Be("FAKE_RUNTIME");
 
         var paths = EnumeratePaths(container.Container).ToList();
         paths.Should().Contain(new[]
@@ -52,7 +52,7 @@ public class AppImageEndToEndTests
 
         var appImageBytesResult = await container.ToByteSource();
         appImageBytesResult.Should().Succeed();
-        var appImageBytes = appImageBytesResult.Value.Array();
+        var appImageBytes = (await appImageBytesResult.Value.ReadAll()).Value;
         appImageBytes.Length.Should().BeGreaterThan(0);
     }
 
@@ -66,8 +66,8 @@ public class AppImageEndToEndTests
 
         var files = await PackAndReadFiles(root, metadata);
 
-        files["/usr/share/icons/hicolor/256x256/apps/sampleapp.png"].Should().Equal(icon.Array());
-        files["/.DirIcon"].Should().Equal(icon.Array());
+        files["/usr/share/icons/hicolor/256x256/apps/sampleapp.png"].Should().Equal((await icon.ReadAll()).Value);
+        files["/.DirIcon"].Should().Equal((await icon.ReadAll()).Value);
     }
 
     [Fact]
@@ -87,8 +87,8 @@ public class AppImageEndToEndTests
 
         var files = await PackAndReadFiles(rootResult.Value, metadata);
 
-        files["/usr/share/icons/hicolor/256x256/apps/sampleapp.png"].Should().Equal(icon.Array());
-        files["/.DirIcon"].Should().Equal(icon.Array());
+        files["/usr/share/icons/hicolor/256x256/apps/sampleapp.png"].Should().Equal((await icon.ReadAll()).Value);
+        files["/.DirIcon"].Should().Equal((await icon.ReadAll()).Value);
         files.Keys.Should().NotContain("/usr/share/icons/hicolor/scalable/apps/sampleapp.svg");
     }
 
@@ -99,7 +99,7 @@ public class AppImageEndToEndTests
         var result = await packager.Pack(root, metadata);
 
         result.Should().Succeed();
-        var squashFs = result.Value.Array().Skip("FAKE_RUNTIME".Length).ToArray();
+        var squashFs = (await result.Value.ReadAll()).Value.Skip("FAKE_RUNTIME".Length).ToArray();
         return SquashFSTests.SquashFsReader.Walk(squashFs).ToDictionary(entry => entry.Path, entry => entry.Content);
     }
 
@@ -129,11 +129,9 @@ public class AppImageEndToEndTests
         }
     }
 
-    private static string ReadAllText(IByteSource source)
+    private static async Task<string> ReadAllText(IByteSource source)
     {
-        using var stream = source.ToStreamSeekable();
-        using var reader = new StreamReader(stream, Encoding.UTF8, leaveOpen: false);
-        return reader.ReadToEnd();
+        return (await source.ReadAllText(Encoding.UTF8)).Value;
     }
 
     private sealed class FakeRuntimeProvider : IRuntimeProvider

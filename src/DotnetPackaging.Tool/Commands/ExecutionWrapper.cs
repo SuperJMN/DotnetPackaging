@@ -61,9 +61,9 @@ public static class ExecutionWrapper
                 Trimmed = trimmed
             };
 
-            var lazyPackage = ByteSource.FromDisposableAsync(
-                () => publisher.Publish(req),
-                container => packager(container, logger));
+            var lazyPackage = ByteSource.Using(
+                _ => publisher.Publish(req),
+                container => ByteSource.Defer(_ => Task.FromResult(packager(container, logger))));
 
             var writeResult = await lazyPackage.WriteTo(outputFile);
             if (writeResult.IsFailure)
@@ -109,9 +109,9 @@ public static class ExecutionWrapper
                 Trimmed = trimmed
             };
 
-            var lazyPackage = ByteSource.FromDisposableAsync(
-                () => publisher.Publish(req),
-                container => packager(container, logger));
+            var lazyPackage = ByteSource.Using(
+                _ => publisher.Publish(req),
+                container => ByteSource.Defer(_ => packager(container, logger)));
 
             var writeResult = await lazyPackage.WriteTo(outputFile);
             if (writeResult.IsFailure)

@@ -189,9 +189,6 @@ public class AppImageDesktopMetadataTests
 
     private static async Task<string> ReadAllText(INamedByteSource source)
     {
-        await using var stream = source.ToStreamSeekable();
-        stream.Position = 0;
-        using var reader = new StreamReader(stream, leaveOpen: true);
-        return await reader.ReadToEndAsync();
+        return (await source.ReadAllText()).Value;
     }
 }

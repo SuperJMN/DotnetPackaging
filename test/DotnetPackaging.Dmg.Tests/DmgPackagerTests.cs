@@ -1,5 +1,4 @@
 using System.Buffers.Binary;
-using System.Reactive.Linq;
 using System.Text;
 using CSharpFunctionalExtensions;
 using DotnetPackaging.Formats.Dmg.Udif;
@@ -41,7 +40,7 @@ public class DmgPackagerTests
     public async Task Pack_should_not_leave_temp_dmg_when_container_write_fails()
     {
         var existingTempDmgs = SnapshotTempDmgs();
-        var failingSource = ByteSource.FromByteObservable(Observable.Throw<byte[]>(new IOException("boom")));
+        var failingSource = ByteSource.Failed("boom");
         var container = CreateContainer(failingSource);
 
         var result = await new DmgPackager().Pack(container, new DmgPackagerMetadata());
@@ -306,7 +305,7 @@ public class DmgPackagerTests
     private static IContainer CreateContainer(IByteSource source, string fileName = "TestApp")
     {
         return new RootContainer(
-            new[] { new NamedByteSource(fileName, source) },
+            new[] { new Resource(fileName, source) },
             Enumerable.Empty<INamedContainer>());
     }
 

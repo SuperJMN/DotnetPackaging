@@ -182,12 +182,12 @@ public class DmgHfsBuilderTests
 <plist version="1.0"><dict><key>CFBundleExecutable</key><string>TestApp</string></dict></plist>
 """u8.ToArray();
         var subscriptions = 0;
-        var plistSource = ByteSource.FromByteObservable(
-            Observable.Defer(() =>
+        var plistSource = ByteSource.Defer(
+            _ =>
             {
                 subscriptions++;
-                return Observable.Return(plistBytes);
-            }),
+                return Task.FromResult(Result.Success(ByteSource.FromBytes(plistBytes)));
+            },
             plistBytes.LongLength);
 
         var outDmg = Path.Combine(tempRoot.Path, "Custom.dmg");
@@ -213,12 +213,11 @@ public class DmgHfsBuilderTests
 <plist version="1.0"><dict><key>CFBundleIdentifier</key><string>com.example.unknownlength</string></dict></plist>
 """u8.ToArray();
         var subscriptions = 0;
-        var plistSource = ByteSource.FromByteObservable(
-            Observable.Defer(() =>
-            {
-                subscriptions++;
-                return Observable.Return(plistBytes);
-            }));
+        var plistSource = ByteSource.Defer(_ =>
+        {
+            subscriptions++;
+            return Task.FromResult(Result.Success(ByteSource.FromBytes(plistBytes)));
+        });
 
         var outDmg = Path.Combine(tempRoot.Path, "Custom.dmg");
         await DmgHfsBuilder.Create(
@@ -581,7 +580,7 @@ public class DmgHfsBuilderTests
         var act = async () => await WriteVolumeToMemory(volume);
 
         await act.Should().ThrowAsync<InvalidOperationException>()
-            .WithMessage("*payload.bin*exceeded its declared size*Declared size: 4 bytes*");
+            .WithMessage("*payload.bin*yielded more than the 4 bytes of its stated length*");
     }
 
     [Fact]
@@ -600,7 +599,7 @@ public class DmgHfsBuilderTests
         var act = async () => await WriteVolumeToMemory(volume);
 
         await act.Should().ThrowAsync<InvalidOperationException>()
-            .WithMessage("*payload.bin*ended before its declared size*Declared size: 22 bytes*emitted/written bytes: 4 bytes*");
+            .WithMessage("*payload.bin*yielded 4 bytes, fewer than the 22 of its stated length*");
     }
 
     [Fact]

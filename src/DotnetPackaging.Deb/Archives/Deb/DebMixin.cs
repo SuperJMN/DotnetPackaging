@@ -118,7 +118,7 @@ internal static class DebMixin
 
     private static IByteSource Utf8ByteSource(string value)
     {
-        return ByteSource.FromString(value).WithLength(System.Text.Encoding.UTF8.GetByteCount(value));
+        return ByteSource.FromString(value);
     }
 
     private static UnixFileProperties DefaultProperties(DebFile debFile)

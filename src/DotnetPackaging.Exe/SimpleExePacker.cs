@@ -67,7 +67,7 @@ internal static class SimpleExePacker
         if (result.IsFailure)
             throw new InvalidOperationException($"Failed to sign PE: {result.Error}");
 
-        return ByteSource.FromBytes(result.Value).WithLength(result.Value.LongLength);
+        return ByteSource.FromBytes(result.Value);
     }
 
     private static async Task<IByteSource> CreateInstallerPayload(
@@ -97,7 +97,7 @@ internal static class SimpleExePacker
                     throw new InvalidOperationException($"Failed to sign '{file.Key}': {signed.Error}");
                 }
 
-                signedFiles[file.Key] = ByteSource.FromBytes(signed.Value).WithLength(signed.Value.LongLength);
+                signedFiles[file.Key] = ByteSource.FromBytes(signed.Value);
             }
 
             files = signedFiles;
@@ -162,7 +162,7 @@ internal static class SimpleExePacker
         }
 
         var bytes = stream.ToArray();
-        return ByteSource.FromBytes(bytes).WithLength(bytes.LongLength);
+        return ByteSource.FromBytes(bytes);
     }
 
     private static async Task<IByteSource> AppendPayload(IByteSource stub, IByteSource payload)
@@ -195,6 +195,6 @@ internal static class SimpleExePacker
             WriteIndented = false
         });
 
-        return ByteSource.FromBytes(bytes).WithLength(bytes.LongLength);
+        return ByteSource.FromBytes(bytes);
     }
 }

@@ -1,4 +1,3 @@
-using System.Reactive.Linq;
 using CSharpFunctionalExtensions;
 using Zafiro.DivineBytes;
 
@@ -9,14 +8,9 @@ internal static class TemporaryFileByteSource
     public static IByteSource OpenReadAndDelete(string path)
     {
         var length = new FileInfo(path).Length;
-        var knownLength = Maybe.From(length);
-        var source = ByteSource.FromStreamFactory(
-            () => File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read),
-            knownLength);
-
-        return ByteSource.FromByteObservable(
-            source.Bytes.Finally(() => TryDelete(path)),
-            knownLength);
+        return ByteSource
+            .FromStreamFactory(() => File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read), Maybe.From(length))
+            .Finally(() => TryDelete(path));
     }
 
     private static void TryDelete(string path)

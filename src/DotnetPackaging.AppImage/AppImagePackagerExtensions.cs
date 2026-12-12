@@ -30,11 +30,11 @@ public static class AppImagePackagerExtensions
         var context = ProjectPackagingContext.FromProject(projectPath, log);
         if (context.IsFailure)
         {
-            return PackagingByteSource.FromFailure(context.Error);
+            return ByteSource.Failed(context.Error);
         }
 
-        return ByteSource.FromDisposableAsync(
-            () => publisher.Publish(publishRequest),
+        return ByteSource.Using(
+            _ => publisher.Publish(publishRequest),
             container => packager.FromPublishedProject(container, context.Value, metadata, log));
     }
 
@@ -56,7 +56,7 @@ public static class AppImagePackagerExtensions
         resolvedMetadata.PackageOptions.ApplyOverrides(resolvedOptions);
         resolvedMetadata.AppImageOptions.IconNameOverride = source.AppImageOptions.IconNameOverride;
         var preparedProject = context.EnrichPublishedProjectWithProjectAssets(publishedProject);
-        return PackagingByteSource.FromResultFactory(() => packager.Pack(preparedProject, resolvedMetadata, log));
+        return ByteSource.Defer(_ => packager.Pack(preparedProject, resolvedMetadata, log));
     }
 
     public static Task<Result> PackPublishedProject(

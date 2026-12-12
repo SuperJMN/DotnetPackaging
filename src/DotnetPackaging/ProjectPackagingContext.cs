@@ -106,7 +106,7 @@ public sealed class ProjectPackagingContext
 
         logger.Information("Using project icon {IconPath}", iconPath);
         return new RootContainer(
-            ReplaceRootResource(publishedProject.Resources, new NamedByteSource(iconName, FileByteSource.OpenRead(iconPath))),
+            ReplaceRootResource(publishedProject.Resources, new Resource(iconName, FileByteSource.OpenRead(iconPath))),
             publishedProject.Subcontainers);
     }
 

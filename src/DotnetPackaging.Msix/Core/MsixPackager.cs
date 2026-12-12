@@ -8,7 +8,6 @@ using DotnetPackaging.Msix.Core.Compression;
 using DotnetPackaging.Msix.Core.ContentTypes;
 using DotnetPackaging.Msix.Core.Signing;
 using Zafiro.Mixins;
-using Zafiro.Reactive;
 
 namespace DotnetPackaging.Msix.Core;
 
@@ -23,6 +22,8 @@ internal class MsixPackager(Maybe<X509Certificate2> certificate, Maybe<ILogger> 
         "xbap","zip","zst","7z","rar","bz2","xz","lzma"
     };
 
+    private const int StoredBlockSize = 64 * 1024;
+
     private static readonly IComparer<INamedByteSourceWithPath> FileOrderingComparer =
         Comparer<INamedByteSourceWithPath>.Create(CompareFiles);
 
@@ -35,7 +36,7 @@ internal class MsixPackager(Maybe<X509Certificate2> certificate, Maybe<ILogger> 
 
     private IByteSource Compress(IEnumerable<INamedByteSourceWithPath> files)
     {
-        return ByteSource.FromAsyncStreamFactory(() => GetStream(files.ToList()));
+        return ByteSource.FromAsyncStreamFactory(_ => GetStream(files.ToList()));
     }
 
     private async Task<Stream> GetStream(IList<INamedByteSourceWithPath> files)
@@ -100,15 +101,11 @@ internal class MsixPackager(Maybe<X509Certificate2> certificate, Maybe<ILogger> 
                     CompressionLevel = CompressionLevel.NoCompression,
                 };
 
-                blocks = await file.Bytes.Flatten().Buffer(64 * 1024).Select(list => new MsixBlock
-                {
-                    CompressedData = list.ToArray(),
-                    OriginalData = list.ToArray(),
-                }).ToList();
+                blocks = await StoredBlocks(file);
             }
             else
             {
-                blocks = await file.Bytes.CompressionBlocks().ToList();
+                blocks = await file.CompressionBlocks();
                 entry = new MsixEntry
                 {
                     Original = file,
@@ -155,7 +152,22 @@ internal class MsixPackager(Maybe<X509Certificate2> certificate, Maybe<ILogger> 
         entry.UncompressedSize = uncompressed;
         entry.CompressedSize = compressed;
         entry.ModificationTime = DateTime.UtcNow.ToLocalTime();
-        entry.MetadataCalculated = true;
+    }
+
+    private static async Task<IList<MsixBlock>> StoredBlocks(IByteSource file)
+    {
+        var blocks = new List<MsixBlock>();
+        await foreach (var chunk in file.Rechunk(StoredBlockSize).Chunks)
+        {
+            var data = chunk.ToArray();
+            blocks.Add(new MsixBlock
+            {
+                CompressedData = data,
+                OriginalData = data,
+            });
+        }
+
+        return blocks;
     }
 
     private static bool ShouldStore(string fileName)
