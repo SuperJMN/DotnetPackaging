@@ -66,6 +66,11 @@ public static class BuildUtils
             }
         }
 
+        var description = ResolveDescription(setup);
+        description.ExecuteNoValue(() => log.Warning(
+            "No description supplied for '{Package}': package fields that require one fall back to the application name, and the AppStream metadata, where present, omits <description>. Provide a description to publish complete metadata",
+            package));
+
         var svgIcon = iconPlan.Svg.Map(svg => (IByteSource)svg);
         var icon = discoveredIcon;
         var version = setup.Version.GetValueOrDefault("1.0.0");
@@ -85,7 +90,7 @@ public static class BuildUtils
             Categories = setup.Categories,
             StartupWmClass = ResolveStartupWmClass(setup, exec, isTerminal),
             Comment = setup.Comment,
-            Description = ResolveDescription(setup),
+            Description = description,
             Homepage = setup.Homepage,
             License = setup.License,
             Priority = setup.Priority,
@@ -233,23 +238,11 @@ public static class BuildUtils
         return Maybe.From(DefaultMaintainer);
     }
 
+    // No placeholder text: formats that require a description choose their own fallback (usually the application name)
     private static Maybe<string> ResolveDescription(FromDirectoryOptions setup)
     {
-        if (setup.Description.HasValue)
-        {
-            return setup.Description;
-        }
-
-        if (setup.Comment.HasValue)
-        {
-            return setup.Comment;
-        }
-
-        if (setup.Summary.HasValue)
-        {
-            return setup.Summary;
-        }
-
-        return Maybe.From("No description provided");
+        return setup.Description
+            .Or(setup.Comment)
+            .Or(setup.Summary);
     }
 }

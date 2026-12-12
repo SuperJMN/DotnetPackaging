@@ -8,6 +8,9 @@ using CSharpFunctionalExtensions;
 using DotnetPackaging.AppImage.Core;
 using DotnetPackaging.AppImage.Metadata;
 using FluentAssertions;
+using Serilog;
+using Serilog.Core;
+using Serilog.Events;
 using SixLabors.ImageSharp;
 using SixLabors.ImageSharp.PixelFormats;
 using Zafiro.DivineBytes;
@@ -92,6 +95,90 @@ public class AppImageEndToEndTests
         files.Keys.Should().NotContain("/usr/share/icons/hicolor/scalable/apps/sampleapp.svg");
     }
 
+    [Fact]
+    public async Task Pack_places_the_discovered_icons_at_the_appdir_root_under_the_desktop_icon_name()
+    {
+        var root = Helpers.CreateApplicationRoot();
+
+        var files = await PackAndReadFiles(root, new AppImagePackagerMetadata());
+
+        Encoding.UTF8.GetString(files["/sampleapp.desktop"]!).Should().Contain("Icon=sampleapp\n");
+        files["/sampleapp.png"].Should().Equal(Helpers.CreateFilledBytes(64, 0x42));
+        Encoding.UTF8.GetString(files["/sampleapp.svg"]!).Should().Be("<svg>minimal-icon-content</svg>");
+    }
+
+    [Fact]
+    public async Task Pack_places_the_explicit_icon_at_the_appdir_root()
+    {
+        var root = Helpers.CreateApplicationRoot(withIcons: false);
+        var icon = await CreateIcon(new Rgba32(255, 0, 0));
+        var metadata = new AppImagePackagerMetadata();
+        metadata.PackageOptions.WithIcon(icon);
+
+        var files = await PackAndReadFiles(root, metadata);
+
+        files["/sampleapp.png"].Should().Equal((await icon.ReadAll()).Value);
+    }
+
+    [Fact]
+    public async Task Pack_warns_that_the_appimage_has_no_icon_when_none_can_be_found()
+    {
+        var root = Helpers.CreateApplicationRoot(withIcons: false);
+        var sink = new CollectingSink();
+        var logger = new LoggerConfiguration().WriteTo.Sink(sink).CreateLogger();
+
+        var result = await new AppImagePackager(new FakeRuntimeProvider()).Pack(root, new AppImagePackagerMetadata(), logger);
+
+        result.Should().Succeed();
+        sink.Events.Should().Contain(logEvent => logEvent.Level == LogEventLevel.Warning
+                                                 && logEvent.RenderMessage().Contains("icon")
+                                                 && logEvent.RenderMessage().Contains("AppImage")
+                                                 && logEvent.RenderMessage().Contains("sampleapp"));
+    }
+
+    [Fact]
+    public async Task Pack_without_descriptions_emits_no_placeholder_metadata()
+    {
+        var root = Helpers.CreateApplicationRoot();
+
+        var files = await PackAndReadFiles(root, new AppImagePackagerMetadata());
+
+        var desktopEntry = Encoding.UTF8.GetString(files["/sampleapp.desktop"]!);
+        var appStream = Encoding.UTF8.GetString(files["/usr/share/metainfo/sampleapp.appdata.xml"]!);
+        desktopEntry.Should().NotContain("Comment=");
+        appStream.Should().Contain("<summary>SampleApp</summary>");
+        appStream.Should().NotContain("<description>");
+    }
+
+    [Fact]
+    public async Task Pack_warns_that_the_appstream_metadata_lacks_a_description_when_none_is_supplied()
+    {
+        var root = Helpers.CreateApplicationRoot();
+        var sink = new CollectingSink();
+        var logger = new LoggerConfiguration().WriteTo.Sink(sink).CreateLogger();
+
+        var result = await new AppImagePackager(new FakeRuntimeProvider()).Pack(root, new AppImagePackagerMetadata(), logger);
+
+        result.Should().Succeed();
+        sink.Events.Should().Contain(logEvent => logEvent.Level == LogEventLevel.Warning
+                                                 && logEvent.RenderMessage().Contains("description"));
+    }
+
+    [Fact]
+    public async Task Pack_uses_the_supplied_description_in_desktop_and_appstream_metadata()
+    {
+        var root = Helpers.CreateApplicationRoot();
+        var metadata = new AppImagePackagerMetadata();
+        metadata.PackageOptions.WithDescription("Computes FIFO stock valuations");
+
+        var files = await PackAndReadFiles(root, metadata);
+
+        var desktopEntry = Encoding.UTF8.GetString(files["/sampleapp.desktop"]!);
+        var appStream = Encoding.UTF8.GetString(files["/usr/share/metainfo/sampleapp.appdata.xml"]!);
+        desktopEntry.Should().Contain("Comment=Computes FIFO stock valuations\n");
+        appStream.Should().Contain("<p>Computes FIFO stock valuations</p>");
+    }
+
     private static async Task<Dictionary<string, byte[]?>> PackAndReadFiles(IContainer root, AppImagePackagerMetadata metadata)
     {
         var packager = new AppImagePackager(new FakeRuntimeProvider());
@@ -132,6 +219,13 @@ public class AppImageEndToEndTests
     private static async Task<string> ReadAllText(IByteSource source)
     {
         return (await source.ReadAllText(Encoding.UTF8)).Value;
+    }
+
+    private sealed class CollectingSink : ILogEventSink
+    {
+        public List<LogEvent> Events { get; } = new();
+
+        public void Emit(LogEvent logEvent) => Events.Add(logEvent);
     }
 
     private sealed class FakeRuntimeProvider : IRuntimeProvider
@@ -190,7 +284,7 @@ public class AppImageEndToEndTests
             return bytes;
         }
 
-        private static byte[] CreateFilledBytes(int length, byte value)
+        public static byte[] CreateFilledBytes(int length, byte value)
         {
             var bytes = new byte[length];
             Array.Fill(bytes, value);

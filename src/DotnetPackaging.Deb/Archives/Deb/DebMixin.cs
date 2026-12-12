@@ -76,7 +76,8 @@ internal static class DebMixin
             deb.Metadata.Section.Map(s => $"Section: {s}"),
             deb.Metadata.Priority.Map(s => $"Priority: {s}"),
             deb.Metadata.Maintainer.Map(s => $"Maintainer: {s}"),
-            deb.Metadata.Description.Map(s => $"Description: {s}"),
+            // Description is mandatory in Debian control files
+            Maybe.From($"Description: {deb.Metadata.Description.GetValueOrDefault(deb.Metadata.Name)}"),
         };
 
         var content = items.Compose() + "\n";

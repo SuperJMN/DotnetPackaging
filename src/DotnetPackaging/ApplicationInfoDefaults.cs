@@ -86,6 +86,12 @@ public static class ApplicationInfoDefaults
             ResolveUrl(applicationInfo).Tap(url => resolved.WithUrl(url));
         }
 
+        // AppStream and desktop metadata read the homepage, so the project URL must reach it too
+        if (resolved.Homepage.HasNoValue)
+        {
+            ResolveUrl(applicationInfo).Tap(url => resolved.WithHomepage(url));
+        }
+
         if (resolved.ExecutableName.HasNoValue)
         {
             resolved.WithExecutableName(applicationInfo.ExecutableName.Value);

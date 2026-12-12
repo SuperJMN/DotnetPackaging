@@ -57,6 +57,24 @@ public class AppImageBuildPlanTests
         plan.ToRootContainer().Should().BeOfType<RootContainer>();
     }
 
+    [Fact]
+    public async Task Overridden_icon_name_is_used_by_the_desktop_entry_and_the_appdir_root_icon()
+    {
+        var root = CreateApplicationRoot();
+        var metadata = new AppImageMetadata("com.example.sample", "Sample App", "sample-app");
+        var options = new AppImageOptions
+        {
+            IconNameOverride = Maybe<string>.From("custom-icon"),
+        };
+
+        var planResult = await new AppImageFactory().BuildPlan(root, metadata, options);
+
+        planResult.Should().Succeed();
+        var desktopContent = await ReadAllText(Find(planResult.Value, "sample-app.desktop"));
+        desktopContent.Should().Contain("Icon=custom-icon\n");
+        Enumerate(planResult.Value).Should().Contain(new[] { "custom-icon.png", "custom-icon.svg" });
+    }
+
     private static RootContainer CreateApplicationRoot()
     {
         var files = new Dictionary<string, IByteSource>
