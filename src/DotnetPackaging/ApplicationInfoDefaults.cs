@@ -46,9 +46,10 @@ public static class ApplicationInfoDefaults
             resolved.WithName(applicationInfo.DisplayName.Value);
         }
 
+        // ApplicationId is the reverse-DNS id that AppStream and desktop entries need; PackageId is usually the assembly name
         if (resolved.Id.HasNoValue)
         {
-            resolved.WithId((applicationInfo.PackageId ?? applicationInfo.PackageName).Value);
+            resolved.WithId((applicationInfo.ApplicationId ?? applicationInfo.PackageId ?? applicationInfo.PackageName).Value);
         }
 
         if (resolved.Description.HasNoValue && applicationInfo.Description is not null)
