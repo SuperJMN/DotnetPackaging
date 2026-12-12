@@ -15,6 +15,7 @@ public class CreateAppImage
     [Fact]
     public async Task Create_testing_appimage()
     {
+        using var output = new TemporaryFile();
         var containerResult = new Dictionary<string, IByteSource>()
         {
             ["home/jmn/Desktop/Hola.txt"] = ByteSource.FromString("Contents"),
@@ -34,14 +35,16 @@ public class CreateAppImage
 
         Result save = await appImage
             .Bind(x => x.ToByteSource())
-            .Bind(source => source.WriteTo("/home/jmn/Escritorio/AppImage.appimage"));
+            .Bind(source => source.WriteTo(output.Path));
 
         save.Should().Succeed();
+        new FileInfo(output.Path).Length.Should().BePositive();
     }
 
     [Fact]
     public async Task Create_compliant_appimage()
     {
+        using var output = new TemporaryFile();
         var fileSystem = new FileSystem();
         var files = new DirectoryContainer(fileSystem.DirectoryInfo.New("TestFiles/Minimal"));
         var root = files.AsRoot();
@@ -52,8 +55,19 @@ public class CreateAppImage
 
         var save = await appImage
             .Bind(x => x.ToByteSource())
-            .Bind(source => source.WriteTo("/home/jmn/Escritorio/AppImageCompliant.appimage"));
+            .Bind(source => source.WriteTo(output.Path));
 
         save.Should().Succeed();
+        new FileInfo(output.Path).Length.Should().BePositive();
+    }
+
+    private sealed class TemporaryFile : IDisposable
+    {
+        public string Path { get; } = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"{Guid.NewGuid():N}.appimage");
+
+        public void Dispose()
+        {
+            File.Delete(Path);
+        }
     }
 }
