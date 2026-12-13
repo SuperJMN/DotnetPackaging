@@ -1,5 +1,7 @@
 # DotnetPackaging
 
+[![Sponsor](https://img.shields.io/badge/Sponsor-%E2%9D%A4-ea4aaa?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/SuperJMN)
+
 Package your .NET app into the formats people actually install: AppImage, DEB, RPM, DMG, MSIX and Windows EXE installers, from one friendly .NET toolbox.
 
 <p align="center">
@@ -238,6 +240,22 @@ DotnetPackaging provides a deterministic, single-command CLI so coding agents (C
 - [CI/CD Guide](docs/ci-cd.md) — GitHub Actions workflow packaging Linux, macOS, and Windows from a single `ubuntu-latest` runner.
 - [Windows Code Signing](docs/windows-code-signing.md) — pure-.NET Authenticode signing, RFC 3161 timestamping, test certificates, and Microsoft Store MSIX.
 - [`llms.txt`](llms.txt) — concise quick reference for AI coding agents and LLMs.
+
+## Sponsors
+
+DotnetPackaging is built and maintained by one independent developer. If it saves you or your team time, [sponsoring](https://github.com/sponsors/SuperJMN) is what keeps new formats, fixes and .NET updates coming.
+
+### 🏢 Company sponsors
+
+*Your company's logo could be here.* [Become a Company Sponsor](https://github.com/sponsors/SuperJMN/sponsorships?tier_id=695809)
+
+### 🚀 Backers
+
+*Your logo could be here.* [Become a Backer](https://github.com/sponsors/SuperJMN/sponsorships?tier_id=695808)
+
+### ☕ Coffee Fuel
+
+*Your name could be here.* [Fuel the next release](https://github.com/sponsors/SuperJMN/sponsorships?tier_id=695807)
 
 ## License
 
