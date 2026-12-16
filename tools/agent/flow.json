@@ -1,0 +1,18 @@
+{
+  "project": "DotnetPackaging",
+  "slug": "dotnetpackaging",
+  "gate": "dotnet build DotnetPackaging.sln -c Release --nologo && dotnet test DotnetPackaging.sln -c Release --nologo --no-build --blame-hang-timeout 5m --blame-hang-dump-type none",
+  "branch": "master",
+  "language": "English",
+  "gate_env": {
+    "MSBUILDDISABLENODEREUSE": "1"
+  },
+  "production": {
+    "paths": [
+      "src"
+    ],
+    "extensions": [
+      ".cs"
+    ]
+  }
+}
