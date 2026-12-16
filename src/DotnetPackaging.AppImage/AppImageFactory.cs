@@ -24,63 +24,13 @@ internal class AppImageFactory
 
     public async Task<Result<AppImageContainer>> Create(
         IContainer applicationRoot,
-        AppImageMetadata appImageMetadata,
-        AppImageOptions? options = null,
-        ILogger? logger = null)
-    {
-        var effectiveOptions = options ?? new AppImageOptions();
-
-        var executableResource = await GetExecutable(applicationRoot);
-        if (executableResource.IsFailure)
-        {
-            return Result.Failure<AppImageContainer>(executableResource.Error);
-        }
-
-        var architecture = await executableResource.Value.GetArchitecture();
-        if (architecture.IsFailure)
-        {
-            return Result.Failure<AppImageContainer>(architecture.Error);
-        }
-
-        var executable = new Executable
-        {
-            Resource = executableResource.Value,
-            Architecture = architecture.Value,
-        };
-
-        var planResult = await BuildPlanInternal(applicationRoot, appImageMetadata, executable.Resource, effectiveOptions, logger ?? Log.Logger);
-        if (planResult.IsFailure)
-        {
-            return Result.Failure<AppImageContainer>(planResult.Error);
-        }
-
-        var rootContainer = planResult.Value.ToRootContainer();
-
-        var runtimeResult = await runtimeProvider.Create(executable.Architecture);
-        if (runtimeResult.IsFailure)
-        {
-            return Result.Failure<AppImageContainer>(runtimeResult.Error);
-        }
-
-        var unixDirectory = Result.Try(() => rootContainer.ToUnixDirectory(new MetadataResolver(executable)));
-        if (unixDirectory.IsFailure)
-        {
-            return Result.Failure<AppImageContainer>(unixDirectory.Error);
-        }
-
-        return Result.Success(new AppImageContainer(runtimeResult.Value, unixDirectory.Value));
-    }
-
-    internal async Task<Result<AppImageContainer>> Create(
-        IContainer applicationRoot,
-        AppImageMetadata appImageMetadata,
+        PackageMetadata packageMetadata,
         INamedByteSourceWithPath executable,
         Architecture architecture,
         AppImageOptions? options = null,
         ILogger? logger = null)
     {
-        var effectiveOptions = options ?? new AppImageOptions();
-        var planResult = await BuildPlanInternal(applicationRoot, appImageMetadata, executable, effectiveOptions, logger ?? Log.Logger);
+        var planResult = await BuildPlan(applicationRoot, packageMetadata, executable, options, logger);
         if (planResult.IsFailure)
         {
             return Result.Failure<AppImageContainer>(planResult.Error);
@@ -112,40 +62,18 @@ internal class AppImageFactory
     // Build an AppDir container from a raw application directory
     public async Task<Result<IContainer>> BuildAppDir(
         IContainer applicationRoot,
-        AppImageMetadata appImageMetadata,
+        PackageMetadata packageMetadata,
+        INamedByteSourceWithPath executable,
         AppImageOptions? options = null,
         ILogger? logger = null)
     {
-        var effectiveOptions = options ?? new AppImageOptions();
-        var planResult = await BuildPlan(applicationRoot, appImageMetadata, effectiveOptions, logger);
-        if (planResult.IsFailure)
-        {
-            return Result.Failure<IContainer>(planResult.Error);
-        }
-
-        return Result.Success((IContainer)planResult.Value.ToRootContainer());
-    }
-
-    public async Task<Result<AppImageBuildPlan>> BuildPlan(
-        IContainer applicationRoot,
-        AppImageMetadata appImageMetadata,
-        AppImageOptions? options = null,
-        ILogger? logger = null)
-    {
-        var effectiveOptions = options ?? new AppImageOptions();
-        var executableResult = await GetExecutable(applicationRoot);
-        if (executableResult.IsFailure)
-        {
-            return Result.Failure<AppImageBuildPlan>(executableResult.Error);
-        }
-
-        return await BuildPlanInternal(applicationRoot, appImageMetadata, executableResult.Value, effectiveOptions, logger ?? Log.Logger);
+        var planResult = await BuildPlan(applicationRoot, packageMetadata, executable, options, logger);
+        return planResult.Map(plan => (IContainer)plan.ToRootContainer());
     }
 
     // New: create directly from an AppDir-shaped container (no file synthesis, no icon heuristics)
     public Task<Result<AppImageContainer>> CreateFromAppDir(
         IContainer appDir,
-        AppImageMetadata appImageMetadata,
         string? executableRelativePath = null,
         Architecture? architectureOverride = null)
     {
@@ -169,27 +97,39 @@ internal class AppImageFactory
         });
     }
 
-    private static Task<Result<AppImageBuildPlan>> BuildPlanInternal(
+    public static Task<Result<AppImageBuildPlan>> BuildPlan(
         IContainer applicationRoot,
-        AppImageMetadata appImageMetadata,
-        INamedByteSource executable,
-        AppImageOptions options,
-        ILogger logger)
+        PackageMetadata packageMetadata,
+        INamedByteSourceWithPath executable,
+        AppImageOptions? appImageOptions = null,
+        ILogger? log = null)
     {
+        var options = appImageOptions ?? new AppImageOptions();
+        var logger = log ?? Log.Logger;
         var executableName = executable.Name;
-        var execTargetPath = $"/usr/bin/{executableName}";
-        var iconName = options.IconNameOverride.GetValueOrDefault(appImageMetadata.IconName);
+        // The application keeps its directory structure under usr/bin
+        var execTargetPath = $"/usr/bin/{executable.FullPath()}";
+        var iconName = options.IconNameOverride.GetValueOrDefault(packageMetadata.Package);
 
-        WarnIfNotReverseDns(appImageMetadata.AppId, logger);
+        WarnIfNotReverseDns(packageMetadata.ComponentId, logger);
 
-        // Icon= must name the icon placed at the AppDir root, including when the icon name is overridden
-        var desktopFile = appImageMetadata.ToDesktopFile(execTargetPath);
-        desktopFile.Icon = Maybe.From(iconName);
-        desktopFile.Categories = ResolveCategories(appImageMetadata, logger);
+        var desktopFile = new DesktopFile
+        {
+            Name = packageMetadata.Name,
+            Exec = execTargetPath,
+            IsTerminal = packageMetadata.IsTerminal,
+            StartupWmClass = packageMetadata.StartupWmClass,
+            // Icon= must name the icon placed at the AppDir root, including when the icon name is overridden
+            Icon = Maybe.From(iconName),
+            Comment = packageMetadata.Comment.Or(packageMetadata.Description).Or(packageMetadata.Summary),
+            Categories = ResolveCategories(packageMetadata, logger),
+            Keywords = packageMetadata.Keywords,
+            Version = packageMetadata.Version
+        };
 
-        var appRunContent = Utf8ByteSource($"#!/bin/bash\nexec \"$APPDIR/usr/bin/{executableName}\" \"$@\"");
+        var appRunContent = Utf8ByteSource($"#!/bin/bash\nexec \"$APPDIR{execTargetPath}\" \"$@\"");
         var desktopContent = Utf8ByteSource(MetadataGenerator.DesktopFileContents(desktopFile));
-        var appdataContent = Utf8ByteSource(MetadataGenerator.AppStreamXml(appImageMetadata.ToAppStream()));
+        var metainfoContent = Utf8ByteSource(TextTemplates.AppStream(packageMetadata));
 
         var namedByteSourceWithPaths = applicationRoot.ResourcesWithPathsRecursive().ToList();
 
@@ -201,10 +141,10 @@ internal class AppImageFactory
         var files = new Dictionary<string, IByteSource>(StringComparer.Ordinal)
         {
             ["AppRun"] = appRunContent,
-            [appImageMetadata.DesktopFileName] = desktopContent,
+            [packageMetadata.DesktopFileName] = desktopContent,
             // AppStream validators look up the launchable desktop entry here
-            [$"usr/share/applications/{appImageMetadata.DesktopFileName}"] = desktopContent,
-            [$"usr/share/metainfo/{appImageMetadata.AppDataFileName}"] = appdataContent,
+            [$"usr/share/applications/{packageMetadata.DesktopFileName}"] = desktopContent,
+            [$"usr/share/metainfo/{packageMetadata.MetainfoFileName}"] = metainfoContent,
         };
 
         foreach (var appFile in applicationFiles)
@@ -212,13 +152,13 @@ internal class AppImageFactory
             files[appFile.Key] = appFile.Value;
         }
 
-        var iconPlan = ResolveIcons(applicationRoot, iconName, appImageMetadata.Icon);
+        var iconPlan = ResolveIcons(applicationRoot, iconName, options.Icon);
 
         if (iconPlan.IconFiles.Count == 0)
         {
             logger.Warning(
                 "No icon found for the AppImage: '{DesktopFile}' declares Icon={IconName}, but no matching .png or .svg icon can be placed at the AppDir root. The AppImage will lack an icon for desktop integration and will not pass AppImage catalog checks. Provide an icon explicitly or add icon.png/icon.svg to the application directory",
-                appImageMetadata.DesktopFileName,
+                packageMetadata.DesktopFileName,
                 iconName);
         }
 
@@ -253,20 +193,22 @@ internal class AppImageFactory
                 executableName,
                 execTargetPath,
                 iconName,
-                appImageMetadata,
+                packageMetadata,
                 root));
 
         return Task.FromResult(planResult);
     }
 
     // AppImage catalogs require exactly one Categories key; Utility is the most neutral main category
-    private static Maybe<IEnumerable<string>> ResolveCategories(AppImageMetadata appImageMetadata, ILogger logger)
+    private static Maybe<IEnumerable<string>> ResolveCategories(PackageMetadata packageMetadata, ILogger logger)
     {
-        appImageMetadata.Categories.ExecuteNoValue(() => logger.Warning(
+        packageMetadata.Categories.ExecuteNoValue(() => logger.Warning(
             "No categories supplied for the AppImage '{AppName}': the desktop entry declares Categories=Utility. Provide a main category to place the application correctly in application menus",
-            appImageMetadata.AppName));
+            packageMetadata.Name));
 
-        return appImageMetadata.Categories.Or(Maybe<IEnumerable<string>>.From(DefaultCategories));
+        return Maybe.From(packageMetadata.Categories
+            .Map(categories => categories.AdditionalCategories.Select(category => category.ToString()).Prepend(categories.Main.ToString()))
+            .GetValueOrDefault(DefaultCategories));
     }
 
     // AppStream requires desktop application ids in reverse-DNS form (at least three segments, lowercase domain)
@@ -340,14 +282,6 @@ internal class AppImageFactory
         }
 
         return Result.Failure<INamedByteSourceWithPath>("No ELF executable found in the AppDir (looked under usr/bin and then anywhere)");
-    }
-
-    private static Task<Result<INamedByteSource>> GetExecutable(IContainer applicationRoot)
-    {
-        return applicationRoot.Resources
-            .Where(source => source.Name != "createdump" && !source.Name.EndsWith(".so"))
-            .TryFirstResult(async source => await source.IsElf())
-            .ToResult("No ELF executable found in the application root directory");
     }
 }
 

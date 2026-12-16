@@ -47,6 +47,10 @@ public static class OptionsMixin
         {
             setup.WithLicense(options.License.Value);
         }
+        if (options.Vendor.HasValue)
+        {
+            setup.WithVendor(options.Vendor.Value);
+        }
         if (options.ScreenshotUrls.HasValue)
         {
             setup.WithScreenshotUrls(options.ScreenshotUrls.Value);

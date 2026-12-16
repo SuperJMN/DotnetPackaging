@@ -145,6 +145,8 @@ var result = await new DebPackager()
     .Bind(package => package.WriteTo("./artifacts/myapp_1.0.0_amd64.deb"));
 ```
 
+The Linux packages name the desktop entry `<id>.desktop` and the AppStream metainfo `<id>.metainfo.xml`, where `<id>` is the value of `WithId` (or `com.<package>`). `PackageMetadata.ComponentId`, `DesktopFileName` and `MetainfoFileName` expose those names. See [Desktop entry and AppStream metadata](cli-reference.md#desktop-entry-and-appstream-metadata-linux-formats).
+
 ---
 
 ## Format-specific examples

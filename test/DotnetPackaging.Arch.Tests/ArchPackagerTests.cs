@@ -1,5 +1,6 @@
 using System.Formats.Tar;
 using System.Text;
+using System.Xml.Linq;
 using DotnetPackaging;
 using DotnetPackaging.Arch;
 using FluentAssertions;
@@ -23,8 +24,8 @@ public class ArchPackagerTests
         names.Should().Contain(".PKGINFO");
         names.Should().Contain("opt/sample/sample");
         names.Should().Contain("usr/bin/sample");
-        names.Should().Contain("usr/share/applications/sample.desktop");
-        names.Should().Contain("usr/share/metainfo/sample.metainfo.xml");
+        names.Should().Contain("usr/share/applications/com.sample.desktop");
+        names.Should().Contain("usr/share/metainfo/com.sample.metainfo.xml");
 
         var expectedDirectories = new[]
         {
@@ -97,7 +98,7 @@ public class ArchPackagerTests
     public async Task Appstream_metadata_without_descriptions_falls_back_to_the_name_and_omits_placeholders()
     {
         var archive = await BuildArchive();
-        var metainfo = archive.Single(entry => entry.Name == "usr/share/metainfo/sample.metainfo.xml").Text;
+        var metainfo = archive.Single(entry => entry.Name == "usr/share/metainfo/com.sample.metainfo.xml").Text;
 
         metainfo.Should().Contain("<summary>Sample</summary>");
         metainfo.Should().NotContain("<description>");
@@ -111,10 +112,49 @@ public class ArchPackagerTests
         var archive = await BuildArchive(options => options
             .WithSummary("Sample summary")
             .WithDescription("Sample long description"));
-        var metainfo = archive.Single(entry => entry.Name == "usr/share/metainfo/sample.metainfo.xml").Text;
+        var metainfo = archive.Single(entry => entry.Name == "usr/share/metainfo/com.sample.metainfo.xml").Text;
 
         metainfo.Should().Contain("<summary>Sample summary</summary>");
         metainfo.Should().Contain("<p>Sample long description</p>");
+    }
+
+    [Fact]
+    public async Task Appstream_metadata_contains_the_supplied_options()
+    {
+        var archive = await BuildArchive(options => options.From(new Options
+        {
+            Id = "io.github.example.Sample",
+            License = "Apache-2.0",
+            Vendor = "Example Co.",
+            ScreenshotUrls = new[]
+            {
+                new Uri("https://example.com/main%20window.png"),
+                new Uri("https://example.com/settings.png"),
+            },
+        }));
+
+        archive.Should().Contain(entry => entry.Name == "usr/share/applications/io.github.example.Sample.desktop");
+        var component = XElement.Parse(archive.Single(entry => entry.Name == "usr/share/metainfo/io.github.example.Sample.metainfo.xml").Text!);
+        component.Element("id")!.Value.Should().Be("io.github.example.Sample");
+        component.Element("launchable")!.Value.Should().Be("io.github.example.Sample.desktop");
+        component.Element("provides")!.Element("id")!.Value.Should().Be("io.github.example.Sample.desktop");
+        component.Element("project_license")!.Value.Should().Be("Apache-2.0");
+        component.Element("developer_name")!.Value.Should().Be("Example Co.");
+        component.Element("screenshots")!.ToString(SaveOptions.DisableFormatting).Should().Be(
+            "<screenshots>"
+            + "<screenshot type=\"default\"><image>https://example.com/main%20window.png</image></screenshot>"
+            + "<screenshot><image>https://example.com/settings.png</image></screenshot>"
+            + "</screenshots>");
+    }
+
+    [Fact]
+    public async Task Appstream_metadata_omits_the_optional_elements_that_were_not_supplied()
+    {
+        var archive = await BuildArchive();
+
+        var component = XElement.Parse(archive.Single(entry => entry.Name == "usr/share/metainfo/com.sample.metainfo.xml").Text!);
+        component.Elements().Select(element => element.Name.LocalName)
+            .Should().Equal("id", "metadata_license", "name", "summary", "launchable", "provides");
     }
 
     [Fact]
@@ -124,7 +164,8 @@ public class ArchPackagerTests
 
         archive.Should().Contain(entry => entry.Name == ".INSTALL");
         archive.Should().Contain(entry => entry.Name == "usr/lib/systemd/system/sample.service");
-        archive.Should().NotContain(entry => entry.Name == "usr/share/applications/sample.desktop");
+        archive.Should().NotContain(entry => entry.Name.StartsWith("usr/share/applications"));
+        archive.Should().NotContain(entry => entry.Name.StartsWith("usr/share/metainfo"));
         archive.Single(entry => entry.Name == ".INSTALL").Text.Should().Contain("systemctl enable sample.service");
     }
 

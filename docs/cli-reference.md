@@ -84,7 +84,7 @@ Used by `appimage`, `deb`, `rpm`, `arch`, `dmg`, and `exe` (`msix` has its own s
 | `--main-category <cat>` | — | Freedesktop main category: `AudioVideo`, `Audio`, `Video`, `Development`, `Education`, `Game`, `Graphics`, `Network`, `Office`, `Settings`, `Utility`. |
 | `--additional-categories <cats...>` | — | One or more additional Freedesktop categories. |
 | `--keywords <words...>` | — | Search keywords for Linux desktop launchers. |
-| `--screenshot-urls <urls...>` | — | Screenshot URLs for AppStream metadata. |
+| `--screenshot-urls <urls...>` | — | Screenshot URLs for AppStream metadata, in order; the first one is the default screenshot. |
 
 ## Automatic metadata and icon discovery
 
@@ -93,7 +93,7 @@ When using `from-project`, DotnetPackaging automatically reads your `.csproj` an
 | Package field | Inferred from `.csproj` |
 |---|---|
 | Display name | `Product` / `Title` / `AssemblyName` |
-| App ID | `PackageId` / `AssemblyName` |
+| App ID | `ApplicationId` / `PackageId` / `AssemblyName` |
 | Version | `Version` |
 | Description / Comment | `Description` |
 | Maintainer | `Authors` |
@@ -105,6 +105,27 @@ When using `from-project`, DotnetPackaging automatically reads your `.csproj` an
 | Icon | Project icon assets or common root filenames (`icon.svg`, `icon-512.png`, `icon-256.png`, `icon.png`, and for DMG also `icon.icns`, `app.icns`, `AppIcon.icns` in project root or `Assets/`) |
 
 CLI flags always override inferred values.
+
+## Desktop entry and AppStream metadata (Linux formats)
+
+`appimage`, `deb`, `rpm` and `arch` name the desktop entry after the application ID, and `appimage`, `rpm` and `arch` also ship the same AppStream metainfo:
+
+| File | Name |
+|---|---|
+| Desktop entry | `<id>.desktop` |
+| AppStream metainfo | `<id>.metainfo.xml` (its `id`, `launchable` and `provides` match these names) |
+
+`<id>` is `--appId` (or the project's App ID) exactly as given, or `com.<package>` when there is none. AppStream validators require a reverse-DNS ID such as `io.github.owner.app`, so pass one to publish in software centers or the AppImage catalog.
+
+The metainfo takes `project_license` from `--license`, `developer_name` from `--vendor`, the homepage, and the screenshots; each element is omitted when its value is unknown. Packages built with `--service` contain neither file.
+
+**Changed from earlier versions:**
+
+- AppImages named the metainfo `<id>.appdata.xml`.
+- `deb`, `rpm` and `arch` packages named the desktop entry `<package>.desktop`, and `rpm` and `arch` the metainfo `<package>.metainfo.xml`. Upgrading an installed package replaces the old files; launchers that users pinned under the old desktop file name must be pinned again.
+- The component ID in `rpm` and `arch` metainfo was always lowercased, and was the lowercased application name when there was no App ID.
+- `rpm` and `arch` service packages contained a metainfo file.
+- `appimage appdir` without `--appId` removed spaces and hyphens from the package name used in the ID and the icon name: `--application-name "My App"` gave `com.myapp`, and now gives `com.my-app`, as `appimage from-directory` does.
 
 ---
 

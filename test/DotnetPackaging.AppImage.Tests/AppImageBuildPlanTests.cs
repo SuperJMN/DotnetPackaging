@@ -5,7 +5,6 @@ using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
 using CSharpFunctionalExtensions;
-using DotnetPackaging.AppImage.Metadata;
 using FluentAssertions;
 using Zafiro.DivineBytes;
 
@@ -17,15 +16,13 @@ public class AppImageBuildPlanTests
     public async Task BuildPlan_includes_expected_artifacts()
     {
         var root = CreateApplicationRoot();
-        var metadata = new AppImageMetadata("com.example.sample", "Sample App", "sample-app");
+        var metadata = TestMetadata.Create("com.example.sample", "Sample App", "sample-app");
         var options = new AppImageOptions
         {
             IconNameOverride = Maybe<string>.From("custom-icon"),
         };
 
-        var factory = new AppImageFactory();
-
-        var planResult = await factory.BuildPlan(root, metadata, options);
+        var planResult = await AppImageFactory.BuildPlan(root, metadata, TestMetadata.Executable(root), options);
 
         planResult.Should().Succeed();
         var plan = planResult.Value;
@@ -40,7 +37,7 @@ public class AppImageBuildPlanTests
         {
             "AppRun",
             metadata.DesktopFileName,
-            $"usr/share/metainfo/{metadata.AppDataFileName}",
+            $"usr/share/metainfo/{metadata.MetainfoFileName}",
             "usr/bin/SampleApp",
             "usr/bin/config.json",
             $"usr/share/icons/hicolor/scalable/apps/{plan.IconName}.svg",
@@ -61,13 +58,13 @@ public class AppImageBuildPlanTests
     public async Task Overridden_icon_name_is_used_by_the_desktop_entry_and_the_appdir_root_icon()
     {
         var root = CreateApplicationRoot();
-        var metadata = new AppImageMetadata("com.example.sample", "Sample App", "sample-app");
+        var metadata = TestMetadata.Create("com.example.sample", "Sample App", "sample-app");
         var options = new AppImageOptions
         {
             IconNameOverride = Maybe<string>.From("custom-icon"),
         };
 
-        var planResult = await new AppImageFactory().BuildPlan(root, metadata, options);
+        var planResult = await AppImageFactory.BuildPlan(root, metadata, TestMetadata.Executable(root), options);
 
         planResult.Should().Succeed();
         var desktopContent = await ReadAllText(Find(planResult.Value, metadata.DesktopFileName));

@@ -1,42 +1,44 @@
-﻿using System.Xml.Linq;
+using System.Xml.Linq;
 
 namespace DotnetPackaging;
 
+/// <summary>
+/// Generates the AppStream metainfo of a desktop application, for every format that ships it.
+/// Optional elements are omitted when their value was not supplied.
+/// </summary>
 public static class AppStreamXmlGenerator
 {
     public static XElement GenerateXml(PackageMetadata options)
     {
-        var component = new XElement("component",
+        return new XElement("component",
             new XAttribute("type", "desktop-application"),
-            new XElement("id", options.Id.GetValueOrDefault(options.Name).ToLower()),
+            new XElement("id", options.ComponentId),
             new XElement("metadata_license", "CC0-1.0"),
-            new XElement("project_license", "MIT"),
+            Optional(options.License, license => new XElement("project_license", license)),
             new XElement("name", options.Name),
-            // summary is required by AppStream; description and url are optional and omitted when not supplied
+            // summary is required by AppStream
             new XElement("summary", options.Summary.Or(options.Comment).GetValueOrDefault(options.Name)),
-            options.Description.Map(description => new XElement("description", new XElement("p", description))).GetValueOrDefault(),
-            new XElement("launchable", new XAttribute("type", "desktop-id"), $"{options.Name}.desktop"),
-            options.Homepage.Map(homepage => new XElement("url", new XAttribute("type", "homepage"), homepage)).GetValueOrDefault(),
-            options.Vendor.Map(v => new XElement("developer_name", v)).GetValueOrDefault(),
-            GenerateScreenshots(options),
-            new XElement("provides", new XElement("id", $"{options.Name}.desktop"))
-        );
-
-        return component;
+            Optional(options.Description, description => new XElement("description", new XElement("p", description))),
+            new XElement("launchable", new XAttribute("type", "desktop-id"), options.DesktopFileName),
+            Optional(options.Homepage, homepage => new XElement("url", new XAttribute("type", "homepage"), homepage.OriginalString)),
+            Optional(options.Vendor, vendor => new XElement("developer_name", vendor)),
+            Optional(options.ScreenshotUrls.Map(urls => urls.ToList()).Where(urls => urls.Count > 0), Screenshots),
+            new XElement("provides", new XElement("id", options.DesktopFileName)));
     }
 
-    private static XElement GenerateScreenshots(PackageMetadata options)
+    // XElement ignores null content
+    private static XElement? Optional<T>(Maybe<T> value, Func<T, XElement> toElement)
     {
-        var screenshotsElement = new XElement("screenshots");
+        return value.Map(toElement).GetValueOrDefault();
+    }
 
-        options.ScreenshotUrls.Tap(urls =>
-        {
-            foreach (var url in urls)
-            {
-                screenshotsElement.Add(new XElement("screenshot", new XAttribute("type", "default"), new XElement("image", url)));
-            }
-        });
-
-        return screenshotsElement;
+    // AppStream requires exactly one default screenshot
+    private static XElement Screenshots(List<Uri> urls)
+    {
+        return new XElement("screenshots",
+            urls.Select((url, index) => new XElement("screenshot",
+                index == 0 ? new XAttribute("type", "default") : null,
+                // Uri.ToString() would unescape the URL
+                new XElement("image", url.OriginalString))));
     }
 }

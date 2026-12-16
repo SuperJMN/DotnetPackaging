@@ -94,6 +94,13 @@ public class RpmServicePackageTests
     }
 
     [Fact]
+    public void Payload_does_not_contain_appstream_metadata()
+    {
+        fixture.PayloadEntries.Should().NotBeEmpty("CPIO payload must be parseable");
+        fixture.PayloadEntries.Select(e => e.Name).Should().NotContain(n => n.Contains("metainfo"));
+    }
+
+    [Fact]
     public void Payload_still_contains_usr_bin_wrapper()
     {
         fixture.PayloadEntries.Should().NotBeEmpty("CPIO payload must be parseable");
