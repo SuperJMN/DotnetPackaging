@@ -53,11 +53,11 @@ public class ArchPackagerTests
     [InlineData("1.0.0-beta", "1.0.0beta-1")]
     [InlineData("1.0.0-beta.2", "1.0.0beta.2-1")]
     [InlineData("1.0.0-rc.1", "1.0.0rc.1-1")]
-    [InlineData("1.0.0-1", "1.0.0pre1-1")]
-    [InlineData("1.0.0-0.3.7", "1.0.0pre0.3.7-1")]
+    [InlineData("1.0.0-1", "1.0.0A1-1")]
+    [InlineData("1.0.0-0.3.7", "1.0.0A0.3.7-1")]
     [InlineData("1.0.0-x-y.z", "1.0.0x.y.z-1")]
     [InlineData("1.0.0+build.5", "1.0.0-1")]
-    [InlineData("1.0.0-1+build.5", "1.0.0pre1-1")]
+    [InlineData("1.0.0-1+build.5", "1.0.0A1-1")]
     public async Task Package_version_keeps_prereleases_before_their_release(string version, string expectedPkgver)
     {
         var archive = await BuildArchive(options => options.WithVersion(version));
