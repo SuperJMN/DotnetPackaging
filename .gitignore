@@ -369,3 +369,7 @@ dotnet-install.sh
 squashfs-root/
 src/DotnetPackaging.Msix.Tests/TestFiles/**/Actual.msix
 src/DotnetPackaging.Msix.Tests/TestFiles/**/Expected.msix
+
+# Agents' worktrees and local settings
+.claude/worktrees/
+.claude/settings.local.json

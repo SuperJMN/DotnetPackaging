@@ -1,0 +1,15 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "EnterWorktree",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ ! -f \"$CLAUDE_PROJECT_DIR/tools/agent/issue.py\" ] || python3 \"$CLAUDE_PROJECT_DIR/tools/agent/issue.py\" enter-check"
+          }
+        ]
+      }
+    ]
+  }
+}
