@@ -63,7 +63,7 @@ internal class AppImageFactory
     public async Task<Result<IContainer>> BuildAppDir(
         IContainer applicationRoot,
         PackageMetadata packageMetadata,
-        INamedByteSource executable,
+        INamedByteSourceWithPath executable,
         AppImageOptions? options = null,
         ILogger? logger = null)
     {
@@ -100,14 +100,15 @@ internal class AppImageFactory
     public static Task<Result<AppImageBuildPlan>> BuildPlan(
         IContainer applicationRoot,
         PackageMetadata packageMetadata,
-        INamedByteSource executable,
+        INamedByteSourceWithPath executable,
         AppImageOptions? appImageOptions = null,
         ILogger? log = null)
     {
         var options = appImageOptions ?? new AppImageOptions();
         var logger = log ?? Log.Logger;
         var executableName = executable.Name;
-        var execTargetPath = $"/usr/bin/{executableName}";
+        // The application keeps its directory structure under usr/bin
+        var execTargetPath = $"/usr/bin/{executable.FullPath()}";
         var iconName = options.IconNameOverride.GetValueOrDefault(packageMetadata.Package);
 
         WarnIfNotReverseDns(packageMetadata.ComponentId, logger);
@@ -126,7 +127,7 @@ internal class AppImageFactory
             Version = packageMetadata.Version
         };
 
-        var appRunContent = Utf8ByteSource($"#!/bin/bash\nexec \"$APPDIR/usr/bin/{executableName}\" \"$@\"");
+        var appRunContent = Utf8ByteSource($"#!/bin/bash\nexec \"$APPDIR{execTargetPath}\" \"$@\"");
         var desktopContent = Utf8ByteSource(MetadataGenerator.DesktopFileContents(desktopFile));
         var metainfoContent = Utf8ByteSource(TextTemplates.AppStream(packageMetadata));
 

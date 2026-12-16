@@ -54,25 +54,29 @@ public class PackagingTests : IDisposable
         File.Exists(output).Should().BeTrue();
     }
 
-    [Fact]
-    public async Task AppDir_launches_the_executable_that_was_requested()
+    [Theory]
+    [InlineData("MyLongApp")]
+    [InlineData("nested/MyLongApp")]
+    public async Task AppDir_launches_the_executable_that_was_requested(string executablePath)
     {
         var elf = new byte[64];
         new byte[] { 0x7F, (byte)'E', (byte)'L', (byte)'F', 2, 1 }.CopyTo(elf, 0);
         elf[16] = 2; // ET_EXEC
         elf[18] = 0x3E; // x86_64
         var publish = Directory.CreateDirectory(Path.Combine(temp.Path, "publish")).FullName;
-        await File.WriteAllBytesAsync(Path.Combine(publish, "aux"), elf);
-        await File.WriteAllBytesAsync(Path.Combine(publish, "MyLongApp"), elf);
+        await File.WriteAllBytesAsync(Path.Combine(publish, "a-helper"), elf);
+        Directory.CreateDirectory(Path.Combine(publish, "nested"));
+        await File.WriteAllBytesAsync(Path.Combine(publish, executablePath), elf);
         var appDir = Path.Combine(temp.Path, "AppDir");
 
         await AppImageCommand.GetCommand()
             .Parse(["appdir", "--directory", publish, "--output-dir", appDir, "--executable-name", "MyLongApp", "--appId", "io.github.example.app"])
             .InvokeAsync();
 
-        (await File.ReadAllTextAsync(Path.Combine(appDir, "AppRun"))).Should().Contain("$APPDIR/usr/bin/MyLongApp");
+        File.Exists(Path.Combine(appDir, "usr/bin", executablePath)).Should().BeTrue();
+        (await File.ReadAllTextAsync(Path.Combine(appDir, "AppRun"))).Should().Contain($"$APPDIR/usr/bin/{executablePath}\"");
         var desktopEntry = await File.ReadAllTextAsync(Path.Combine(appDir, "io.github.example.app.desktop"));
-        desktopEntry.Should().Contain("Exec=\"/usr/bin/MyLongApp\"").And.Contain("StartupWMClass=MyLongApp");
+        desktopEntry.Should().Contain($"Exec=\"/usr/bin/{executablePath}\"").And.Contain("StartupWMClass=MyLongApp");
     }
 
     [Fact]
