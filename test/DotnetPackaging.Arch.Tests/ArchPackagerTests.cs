@@ -48,14 +48,31 @@ public class ArchPackagerTests
         }
     }
 
-    [Fact]
-    public async Task Package_metadata_normalizes_prereleases_and_omits_placeholders()
+    [Theory]
+    [InlineData("1.0.0", "1.0.0-1")]
+    [InlineData("1.0.0-beta", "1.0.0beta-1")]
+    [InlineData("1.0.0-beta.2", "1.0.0beta.2-1")]
+    [InlineData("1.0.0-rc.1", "1.0.0rc.1-1")]
+    [InlineData("1.0.0-1", "1.0.0A1-1")]
+    [InlineData("1.0.0-0.3.7", "1.0.0A0.3.7-1")]
+    [InlineData("1.0.0-x-y.z", "1.0.0x.y.z-1")]
+    [InlineData("1.0.0+build.5", "1.0.0-1")]
+    [InlineData("1.0.0-1+build.5", "1.0.0A1-1")]
+    public async Task Package_version_keeps_prereleases_before_their_release(string version, string expectedPkgver)
     {
-        var archive = await BuildArchive(options => options.WithVersion("1.0.0-beta"));
+        var archive = await BuildArchive(options => options.WithVersion(version));
+        var pkgInfo = archive.Single(entry => entry.Name == ".PKGINFO").Text;
+
+        pkgInfo.Should().Contain($"pkgver = {expectedPkgver}\n");
+    }
+
+    [Fact]
+    public async Task Package_metadata_omits_placeholders()
+    {
+        var archive = await BuildArchive();
         var pkgInfo = archive.Single(entry => entry.Name == ".PKGINFO").Text;
 
         pkgInfo.Should().Contain("pkgname = sample");
-        pkgInfo.Should().Contain("pkgver = 1.0.0beta-1");
         pkgInfo.Should().Contain("arch = x86_64");
         pkgInfo.Should().Contain("license = LicenseRef-custom");
         pkgInfo.Should().NotContain("url =");

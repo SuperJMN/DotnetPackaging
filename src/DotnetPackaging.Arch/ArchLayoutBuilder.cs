@@ -81,7 +81,7 @@ internal static class ArchLayoutBuilder
     private static string BuildPkgInfo(PackageMetadata metadata, IReadOnlyList<ArchEntry> entries)
     {
         var arch = metadata.Architecture.PackagePrefix;
-        var pkgVersion = metadata.Version.Replace("-", string.Empty, StringComparison.Ordinal) + "-1";
+        var pkgVersion = ArchPackageVersion.From(metadata.Version) + "-1";
         var size = entries.Sum(entry => entry.Content?.KnownLength().GetValueOrDefault(0) ?? 0);
         var lines = new List<string>
         {
