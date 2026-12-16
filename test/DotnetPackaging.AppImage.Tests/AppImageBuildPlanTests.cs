@@ -22,9 +22,7 @@ public class AppImageBuildPlanTests
             IconNameOverride = Maybe<string>.From("custom-icon"),
         };
 
-        var factory = new AppImageFactory();
-
-        var planResult = await factory.BuildPlan(root, metadata, options);
+        var planResult = await AppImageFactory.BuildPlan(root, metadata, TestMetadata.Executable(root), options);
 
         planResult.Should().Succeed();
         var plan = planResult.Value;
@@ -66,7 +64,7 @@ public class AppImageBuildPlanTests
             IconNameOverride = Maybe<string>.From("custom-icon"),
         };
 
-        var planResult = await new AppImageFactory().BuildPlan(root, metadata, options);
+        var planResult = await AppImageFactory.BuildPlan(root, metadata, TestMetadata.Executable(root), options);
 
         planResult.Should().Succeed();
         var desktopContent = await ReadAllText(Find(planResult.Value, metadata.DesktopFileName));

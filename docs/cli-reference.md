@@ -119,7 +119,13 @@ CLI flags always override inferred values.
 
 The metainfo takes `project_license` from `--license`, `developer_name` from `--vendor`, the homepage, and the screenshots; each element is omitted when its value is unknown. Packages built with `--service` contain neither file.
 
-> **Changed names:** earlier versions wrote `<id>.appdata.xml` in AppImages, and `<package>.desktop` and `<package>.metainfo.xml` in `deb`, `rpm` and `arch` packages. Upgrading an installed package replaces the old files; launchers that users pinned under the old desktop file name must be pinned again.
+**Changed from earlier versions:**
+
+- AppImages named the metainfo `<id>.appdata.xml`.
+- `deb`, `rpm` and `arch` packages named the desktop entry `<package>.desktop`, and `rpm` and `arch` the metainfo `<package>.metainfo.xml`. Upgrading an installed package replaces the old files; launchers that users pinned under the old desktop file name must be pinned again.
+- The component ID in `rpm` and `arch` metainfo was always lowercased, and was the lowercased application name when there was no App ID.
+- `rpm` and `arch` service packages contained a metainfo file.
+- `appimage appdir` without `--appId` removed spaces and hyphens from the package name used in the ID and the icon name: `--application-name "My App"` gave `com.myapp`, and now gives `com.my-app`, as `appimage from-directory` does.
 
 ---
 

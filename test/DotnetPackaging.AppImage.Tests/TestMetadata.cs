@@ -1,3 +1,5 @@
+using Zafiro.DivineBytes;
+
 namespace DotnetPackaging.AppImage.Tests;
 
 internal static class TestMetadata
@@ -13,5 +15,11 @@ internal static class TestMetadata
             Version = "1.0.0",
             ModificationTime = DateTimeOffset.UnixEpoch
         };
+    }
+
+    // The application directories of these tests hold their executable as the first file of the root
+    public static INamedByteSourceWithPath Executable(IContainer root)
+    {
+        return root.ResourcesWithPathsRecursive().First();
     }
 }

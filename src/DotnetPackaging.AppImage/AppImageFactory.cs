@@ -25,62 +25,12 @@ internal class AppImageFactory
     public async Task<Result<AppImageContainer>> Create(
         IContainer applicationRoot,
         PackageMetadata packageMetadata,
-        AppImageOptions? options = null,
-        ILogger? logger = null)
-    {
-        var effectiveOptions = options ?? new AppImageOptions();
-
-        var executableResource = await GetExecutable(applicationRoot);
-        if (executableResource.IsFailure)
-        {
-            return Result.Failure<AppImageContainer>(executableResource.Error);
-        }
-
-        var architecture = await executableResource.Value.GetArchitecture();
-        if (architecture.IsFailure)
-        {
-            return Result.Failure<AppImageContainer>(architecture.Error);
-        }
-
-        var executable = new Executable
-        {
-            Resource = executableResource.Value,
-            Architecture = architecture.Value,
-        };
-
-        var planResult = await BuildPlanInternal(applicationRoot, packageMetadata, executable.Resource, effectiveOptions, logger ?? Log.Logger);
-        if (planResult.IsFailure)
-        {
-            return Result.Failure<AppImageContainer>(planResult.Error);
-        }
-
-        var rootContainer = planResult.Value.ToRootContainer();
-
-        var runtimeResult = await runtimeProvider.Create(executable.Architecture);
-        if (runtimeResult.IsFailure)
-        {
-            return Result.Failure<AppImageContainer>(runtimeResult.Error);
-        }
-
-        var unixDirectory = Result.Try(() => rootContainer.ToUnixDirectory(new MetadataResolver(executable)));
-        if (unixDirectory.IsFailure)
-        {
-            return Result.Failure<AppImageContainer>(unixDirectory.Error);
-        }
-
-        return Result.Success(new AppImageContainer(runtimeResult.Value, unixDirectory.Value));
-    }
-
-    internal async Task<Result<AppImageContainer>> Create(
-        IContainer applicationRoot,
-        PackageMetadata packageMetadata,
         INamedByteSourceWithPath executable,
         Architecture architecture,
         AppImageOptions? options = null,
         ILogger? logger = null)
     {
-        var effectiveOptions = options ?? new AppImageOptions();
-        var planResult = await BuildPlanInternal(applicationRoot, packageMetadata, executable, effectiveOptions, logger ?? Log.Logger);
+        var planResult = await BuildPlan(applicationRoot, packageMetadata, executable, options, logger);
         if (planResult.IsFailure)
         {
             return Result.Failure<AppImageContainer>(planResult.Error);
@@ -113,33 +63,12 @@ internal class AppImageFactory
     public async Task<Result<IContainer>> BuildAppDir(
         IContainer applicationRoot,
         PackageMetadata packageMetadata,
+        INamedByteSource executable,
         AppImageOptions? options = null,
         ILogger? logger = null)
     {
-        var effectiveOptions = options ?? new AppImageOptions();
-        var planResult = await BuildPlan(applicationRoot, packageMetadata, effectiveOptions, logger);
-        if (planResult.IsFailure)
-        {
-            return Result.Failure<IContainer>(planResult.Error);
-        }
-
-        return Result.Success((IContainer)planResult.Value.ToRootContainer());
-    }
-
-    public async Task<Result<AppImageBuildPlan>> BuildPlan(
-        IContainer applicationRoot,
-        PackageMetadata packageMetadata,
-        AppImageOptions? options = null,
-        ILogger? logger = null)
-    {
-        var effectiveOptions = options ?? new AppImageOptions();
-        var executableResult = await GetExecutable(applicationRoot);
-        if (executableResult.IsFailure)
-        {
-            return Result.Failure<AppImageBuildPlan>(executableResult.Error);
-        }
-
-        return await BuildPlanInternal(applicationRoot, packageMetadata, executableResult.Value, effectiveOptions, logger ?? Log.Logger);
+        var planResult = await BuildPlan(applicationRoot, packageMetadata, executable, options, logger);
+        return planResult.Map(plan => (IContainer)plan.ToRootContainer());
     }
 
     // New: create directly from an AppDir-shaped container (no file synthesis, no icon heuristics)
@@ -168,13 +97,15 @@ internal class AppImageFactory
         });
     }
 
-    private static Task<Result<AppImageBuildPlan>> BuildPlanInternal(
+    public static Task<Result<AppImageBuildPlan>> BuildPlan(
         IContainer applicationRoot,
         PackageMetadata packageMetadata,
         INamedByteSource executable,
-        AppImageOptions options,
-        ILogger logger)
+        AppImageOptions? appImageOptions = null,
+        ILogger? log = null)
     {
+        var options = appImageOptions ?? new AppImageOptions();
+        var logger = log ?? Log.Logger;
         var executableName = executable.Name;
         var execTargetPath = $"/usr/bin/{executableName}";
         var iconName = options.IconNameOverride.GetValueOrDefault(packageMetadata.Package);
@@ -350,14 +281,6 @@ internal class AppImageFactory
         }
 
         return Result.Failure<INamedByteSourceWithPath>("No ELF executable found in the AppDir (looked under usr/bin and then anywhere)");
-    }
-
-    private static Task<Result<INamedByteSource>> GetExecutable(IContainer applicationRoot)
-    {
-        return applicationRoot.Resources
-            .Where(source => source.Name != "createdump" && !source.Name.EndsWith(".so"))
-            .TryFirstResult(async source => await source.IsElf())
-            .ToResult("No ELF executable found in the application root directory");
     }
 }
 

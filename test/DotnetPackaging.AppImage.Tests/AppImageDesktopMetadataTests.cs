@@ -60,7 +60,7 @@ public class AppImageDesktopMetadataTests
             StartupWmClass = Maybe.From("TestApp")
         };
 
-        var planResult = await new AppImageFactory().BuildPlan(root, metadata);
+        var planResult = await AppImageFactory.BuildPlan(root, metadata, TestMetadata.Executable(root));
 
         planResult.Should().Succeed();
         var desktopContent = await ReadAllText(Find(planResult.Value, metadata.DesktopFileName));
@@ -79,7 +79,7 @@ public class AppImageDesktopMetadataTests
             Description = Maybe.From("Long test description")
         };
 
-        var planResult = await new AppImageFactory().BuildPlan(root, metadata);
+        var planResult = await AppImageFactory.BuildPlan(root, metadata, TestMetadata.Executable(root));
 
         planResult.Should().Succeed();
         var desktopContent = await ReadAllText(Find(planResult.Value, metadata.DesktopFileName));
@@ -113,7 +113,7 @@ public class AppImageDesktopMetadataTests
             executable,
             isTerminal: false,
             containerName: Maybe<string>.None);
-        var planResult = await new AppImageFactory().BuildPlan(root, packageMetadata);
+        var planResult = await AppImageFactory.BuildPlan(root, packageMetadata, TestMetadata.Executable(root));
 
         planResult.Should().Succeed();
         var appStreamContent = await ReadAllText(Find(planResult.Value, $"usr/share/metainfo/{packageMetadata.MetainfoFileName}"));
@@ -143,7 +143,7 @@ public class AppImageDesktopMetadataTests
             executable,
             isTerminal: false,
             containerName: Maybe<string>.None);
-        var planResult = await new AppImageFactory().BuildPlan(root, packageMetadata);
+        var planResult = await AppImageFactory.BuildPlan(root, packageMetadata, TestMetadata.Executable(root));
 
         planResult.Should().Succeed();
         var appStreamContent = await ReadAllText(Find(planResult.Value, "usr/share/metainfo/io.github.example.testapp.metainfo.xml"));

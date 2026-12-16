@@ -54,7 +54,7 @@ public class CreateAppImage
 
         var builder = new AppImageFactory(new FixedRuntimeProvider());
         var appImage = builder
-            .Create(root, TestMetadata.Create("com.superjmn.sampleapp", "Sample App", "sampleapp"));
+            .Create(root, TestMetadata.Create("com.superjmn.sampleapp", "Sample App", "sampleapp"), TestMetadata.Executable(root), Architecture.X64);
 
         var bytes = await appImage
             .Bind(x => x.ToByteSource())

@@ -33,7 +33,7 @@ public class AppImageEndToEndTests
         var runtimeProvider = new FakeRuntimeProvider();
         var factory = new AppImageFactory(runtimeProvider);
 
-        var result = await factory.Create(root, metadata, options);
+        var result = await factory.Create(root, metadata, TestMetadata.Executable(root), Architecture.X64, options);
 
         result.Should().Succeed();
         var container = result.Value;

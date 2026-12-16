@@ -101,15 +101,19 @@ public static class AppImageCommand
 
         return BuildUtils.GetExecutable(root, setup, logger)
             .Bind(exec => BuildUtils.GetArch(setup, exec).Map(arch => (exec, arch)))
-            .Map(tuple => BuildUtils.CreateMetadata(
-                setup,
-                root,
-                tuple.arch,
-                tuple.exec,
-                setup.IsTerminal.GetValueOrDefault(false),
-                Maybe<string>.None,
-                logger))
-            .Bind(metadata => new AppImageFactory().BuildAppDir(root, metadata, new AppImageOptions { Icon = setup.Icon }, logger))
+            .Bind(async tuple =>
+            {
+                var metadata = await BuildUtils.CreateMetadata(
+                    setup,
+                    root,
+                    tuple.arch,
+                    tuple.exec,
+                    setup.IsTerminal.GetValueOrDefault(false),
+                    Maybe<string>.None,
+                    logger);
+
+                return await new AppImageFactory().BuildAppDir(root, metadata, tuple.exec, new AppImageOptions { Icon = setup.Icon }, logger);
+            })
             .Bind(rootDir => rootDir.WriteTo(outputDir.FullName))
             .WriteResult();
     }
