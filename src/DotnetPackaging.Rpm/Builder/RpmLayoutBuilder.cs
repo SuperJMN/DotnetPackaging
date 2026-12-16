@@ -39,9 +39,13 @@ internal static class RpmLayoutBuilder
 
         if (!isService)
         {
-            var desktopPath = NormalizePath($"/usr/share/applications/{metadata.Package.ToLowerInvariant()}.desktop");
+            var desktopPath = NormalizePath($"/usr/share/applications/{metadata.DesktopFileName}");
             var desktopContent = ByteSource.FromString(TextTemplates.DesktopFileContents(execAbsolutePath, metadata), Encoding.ASCII);
             result.Add(new RpmEntry(desktopPath, UnixFileProperties.RegularFileProperties(), desktopContent, RpmEntryType.File));
+
+            var appStreamPath = NormalizePath($"/usr/share/metainfo/{metadata.MetainfoFileName}");
+            var appStreamContent = ByteSource.FromString(TextTemplates.AppStream(metadata), Encoding.UTF8);
+            result.Add(new RpmEntry(appStreamPath, UnixFileProperties.RegularFileProperties(), appStreamContent, RpmEntryType.File));
         }
 
         var launcherPath = NormalizePath($"/usr/bin/{metadata.Package.ToLowerInvariant()}");
@@ -55,10 +59,6 @@ internal static class RpmLayoutBuilder
             var unitPath = NormalizePath($"/usr/lib/systemd/system/{metadata.Package.ToLowerInvariant()}.service");
             result.Add(new RpmEntry(unitPath, UnixFileProperties.RegularFileProperties(), ByteSource.FromString(unitContent, Encoding.ASCII), RpmEntryType.File));
         }
-
-        var appStreamPath = NormalizePath($"/usr/share/metainfo/{metadata.Package.ToLowerInvariant()}.metainfo.xml");
-        var appStreamContent = ByteSource.FromString(TextTemplates.AppStream(metadata), Encoding.UTF8);
-        result.Add(new RpmEntry(appStreamPath, UnixFileProperties.RegularFileProperties(), appStreamContent, RpmEntryType.File));
 
         foreach (var icon in metadata.IconFiles)
         {

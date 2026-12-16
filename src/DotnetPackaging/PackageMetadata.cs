@@ -58,6 +58,14 @@ public record PackageMetadata
     /// </summary>
     public Maybe<string> Id { get; init; } = Maybe<string>.None;
 
+    /// <summary>
+    /// AppStream component id: the application id or, when none was supplied, one derived from the package name.
+    /// AppStream requires the desktop entry and the metainfo file to be named after it.
+    /// </summary>
+    public string ComponentId => Id.GetValueOrDefault($"com.{Package.ToLowerInvariant()}");
+    public string DesktopFileName => $"{ComponentId}.desktop";
+    public string MetainfoFileName => $"{ComponentId}.metainfo.xml";
+
     public Maybe<string> Section { get; init; } = Maybe<string>.None;
     public Maybe<string> Priority { get; init; } = Maybe<string>.None;
     public Maybe<string> Maintainer { get; init; } = Maybe<string>.None;

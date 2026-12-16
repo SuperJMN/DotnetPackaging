@@ -4,9 +4,9 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
+using System.Xml.Linq;
 using CSharpFunctionalExtensions;
 using DotnetPackaging.AppImage.Core;
-using DotnetPackaging.AppImage.Metadata;
 using FluentAssertions;
 using Serilog;
 using Serilog.Core;
@@ -24,7 +24,7 @@ public class AppImageEndToEndTests
     public async Task Create_produces_appimage_bytes()
     {
         var root = Helpers.CreateApplicationRoot();
-        var metadata = new AppImageMetadata("com.example.sample", "Sample App", "sample-app");
+        var metadata = TestMetadata.Create("com.example.sample", "Sample App", "sample-app");
         var options = new AppImageOptions
         {
             IconNameOverride = Maybe<string>.From("custom-icon"),
@@ -144,7 +144,7 @@ public class AppImageEndToEndTests
         var files = await PackAndReadFiles(root, new AppImagePackagerMetadata());
 
         var desktopEntry = Encoding.UTF8.GetString(files["/com.sampleapp.desktop"]!);
-        var appStream = Encoding.UTF8.GetString(files["/usr/share/metainfo/com.sampleapp.appdata.xml"]!);
+        var appStream = Encoding.UTF8.GetString(files["/usr/share/metainfo/com.sampleapp.metainfo.xml"]!);
         desktopEntry.Should().NotContain("Comment=");
         appStream.Should().Contain("<summary>SampleApp</summary>");
         appStream.Should().NotContain("<description>");
@@ -174,7 +174,7 @@ public class AppImageEndToEndTests
         var files = await PackAndReadFiles(root, metadata);
 
         var desktopEntry = Encoding.UTF8.GetString(files["/com.sampleapp.desktop"]!);
-        var appStream = Encoding.UTF8.GetString(files["/usr/share/metainfo/com.sampleapp.appdata.xml"]!);
+        var appStream = Encoding.UTF8.GetString(files["/usr/share/metainfo/com.sampleapp.metainfo.xml"]!);
         desktopEntry.Should().Contain("Comment=Computes FIFO stock valuations\n");
         appStream.Should().Contain("<p>Computes FIFO stock valuations</p>");
     }
@@ -191,11 +191,53 @@ public class AppImageEndToEndTests
         files.Should().ContainKeys(
             "/io.github.example.sampleapp.desktop",
             "/usr/share/applications/io.github.example.sampleapp.desktop",
-            "/usr/share/metainfo/io.github.example.sampleapp.appdata.xml");
+            "/usr/share/metainfo/io.github.example.sampleapp.metainfo.xml");
         files["/usr/share/applications/io.github.example.sampleapp.desktop"].Should().Equal(files["/io.github.example.sampleapp.desktop"]);
-        var appStream = Encoding.UTF8.GetString(files["/usr/share/metainfo/io.github.example.sampleapp.appdata.xml"]!);
+        var appStream = Encoding.UTF8.GetString(files["/usr/share/metainfo/io.github.example.sampleapp.metainfo.xml"]!);
         appStream.Should().Contain("<id>io.github.example.sampleapp</id>");
         appStream.Should().Contain("<launchable type=\"desktop-id\">io.github.example.sampleapp.desktop</launchable>");
+    }
+
+    [Fact]
+    public async Task Pack_writes_the_supplied_options_to_the_appstream_metadata()
+    {
+        var metadata = new AppImagePackagerMetadata();
+        metadata.PackageOptions.From(new Options
+        {
+            Id = "io.github.example.SampleApp",
+            License = "Apache-2.0",
+            Vendor = "Example Co.",
+            ScreenshotUrls = new[]
+            {
+                new Uri("https://example.com/main%20window.png"),
+                new Uri("https://example.com/settings.png"),
+            },
+        });
+
+        var files = await PackAndReadFiles(Helpers.CreateApplicationRoot(), metadata);
+
+        files.Should().ContainKey("/usr/share/applications/io.github.example.SampleApp.desktop");
+        var component = XElement.Parse(Encoding.UTF8.GetString(files["/usr/share/metainfo/io.github.example.SampleApp.metainfo.xml"]!));
+        component.Element("id")!.Value.Should().Be("io.github.example.SampleApp");
+        component.Element("launchable")!.Value.Should().Be("io.github.example.SampleApp.desktop");
+        component.Element("provides")!.Element("id")!.Value.Should().Be("io.github.example.SampleApp.desktop");
+        component.Element("project_license")!.Value.Should().Be("Apache-2.0");
+        component.Element("developer_name")!.Value.Should().Be("Example Co.");
+        component.Element("screenshots")!.ToString(SaveOptions.DisableFormatting).Should().Be(
+            "<screenshots>"
+            + "<screenshot type=\"default\"><image>https://example.com/main%20window.png</image></screenshot>"
+            + "<screenshot><image>https://example.com/settings.png</image></screenshot>"
+            + "</screenshots>");
+    }
+
+    [Fact]
+    public async Task Pack_omits_the_optional_appstream_elements_that_were_not_supplied()
+    {
+        var files = await PackAndReadFiles(Helpers.CreateApplicationRoot(), new AppImagePackagerMetadata());
+
+        var component = XElement.Parse(Encoding.UTF8.GetString(files["/usr/share/metainfo/com.sampleapp.metainfo.xml"]!));
+        component.Elements().Select(element => element.Name.LocalName)
+            .Should().Equal("id", "metadata_license", "name", "summary", "launchable", "provides");
     }
 
     [Fact]

@@ -32,8 +32,7 @@ public sealed class RpmPackageFixture : IAsyncLifetime
 
         PackageBytes = await BuildRpmAsync(sourceDirectory);
         Archive = RpmArchiveReader.Read(PackageBytes);
-        var payload = DecompressPayload(Archive);
-        PayloadEntries = CpioArchiveReader.Read(payload);
+        PayloadEntries = ReadPayload(Archive);
     }
 
     public Task DisposeAsync()
@@ -104,6 +103,11 @@ public sealed class RpmPackageFixture : IAsyncLifetime
         BitConverter.GetBytes((ushort)2).CopyTo(bytes, 16); // ET_EXEC
         BitConverter.GetBytes((ushort)0x3E).CopyTo(bytes, 18); // x86_64
         return bytes;
+    }
+
+    internal static IReadOnlyList<CpioEntry> ReadPayload(RpmArchive archive)
+    {
+        return CpioArchiveReader.Read(DecompressPayload(archive));
     }
 
     private static byte[] DecompressPayload(RpmArchive archive)

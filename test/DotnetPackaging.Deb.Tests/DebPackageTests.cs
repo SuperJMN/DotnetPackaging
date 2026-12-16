@@ -49,7 +49,7 @@ public class DebPackageTests
         {
             "opt/sample-app/sample-app",
             "opt/sample-app/config/settings.json",
-            "usr/share/applications/sample-app.desktop",
+            "usr/share/applications/com.sample-app.desktop",
             "usr/bin/sample-app"
         });
 
@@ -64,7 +64,7 @@ public class DebPackageTests
         launcherText.Should().StartWith("#!/usr/bin/env sh\n");
         launcherText.Should().Contain("/opt/sample-app/sample-app");
 
-        var desktop = dataTar.Single(e => e.Name == "usr/share/applications/sample-app.desktop");
+        var desktop = dataTar.Single(e => e.Name == "usr/share/applications/com.sample-app.desktop");
         var desktopText = Encoding.ASCII.GetString(desktop.Data);
         desktopText.Should().Contain("Name=Sample App");
         desktopText.Should().Contain("Exec=\"/opt/sample-app/sample-app\"");

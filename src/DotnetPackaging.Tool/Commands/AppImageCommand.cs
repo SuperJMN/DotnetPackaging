@@ -2,9 +2,7 @@ using System.CommandLine;
 using CSharpFunctionalExtensions;
 using DotnetPackaging.AppImage;
 using DotnetPackaging.AppImage.Core;
-using DotnetPackaging.AppImage.Metadata;
 using DotnetPackaging;
-using DotnetProjectKit;
 using Serilog;
 using Zafiro.DivineBytes.System.IO;
 using Zafiro.DivineBytes;
@@ -48,51 +46,6 @@ public static class AppImageCommand
             .WriteResult();
     }
 
-    private static Task<Result<AppImageMetadata>> BuildAppImageMetadata(Options options, IContainer applicationRoot, Maybe<ApplicationInfo> applicationInfo, ILogger logger)
-    {
-        var setup = new FromDirectoryOptions();
-        setup.From(options);
-        if (applicationInfo.HasValue)
-        {
-            setup.WithApplicationInfo(applicationInfo.Value);
-        }
-
-        return BuildUtils.GetExecutable(applicationRoot, setup, logger)
-            .Bind(exec =>
-            {
-                var appName = applicationInfo.HasValue
-                    ? ApplicationNameResolver.FromProject(options.Name, applicationInfo, exec.Name)
-                    : ApplicationNameResolver.FromDirectory(options.Name, exec.Name);
-                var packageName = appName.ToLowerInvariant().Replace(" ", "").Replace("-", "");
-                var appId = options.Id.GetValueOrDefault($"com.{packageName}");
-
-                var metadata = new AppImageMetadata(appId, appName, packageName)
-                {
-                    Summary = options.Summary,
-                    Comment = options.Comment,
-                    Description = options.Comment.Or(options.Summary), // no separate description option: same fallback as from-directory
-                    Version = options.Version,
-                    Homepage = options.HomePage.Map(u => u.ToString()),
-                    ProjectLicense = options.License,
-                    Keywords = options.Keywords,
-                    StartupWmClass = options.StartupWmClass,
-                    IsTerminal = options.IsTerminal.GetValueOrDefault(false),
-                    Icon = options.Icon,
-                    Categories = BuildCategories(options)
-                };
-
-                return Result.Success(metadata);
-            });
-    }
-
-    private static Maybe<IEnumerable<string>> BuildCategories(Options options)
-    {
-        var list = new List<string>();
-        if (options.MainCategory.HasValue) list.Add(options.MainCategory.Value.ToString());
-        if (options.AdditionalCategories.HasValue) list.AddRange(options.AdditionalCategories.Value.Select(x => x.ToString()));
-        return list.Any() ? list : Maybe<IEnumerable<string>>.None;
-    }
-
     private static void AddAppImageSubcommands(Command appImageCommand)
     {
         var metadata = new MetadataOptionSet();
@@ -118,19 +71,18 @@ public static class AppImageCommand
         var outputFile = new Option<FileInfo>("--output") { Description = "Output .AppImage file", Required = true };
         var execRel = new Option<string>("--executable-relative-path") { Description = "Executable inside the AppDir (relative), e.g., usr/bin/MyApp", Required = false };
         var fromAppDirMetadata = new MetadataOptionSet();
-        var fromAppDirBinder = fromAppDirMetadata.CreateBinder();
         var fromAppDirCmd = new Command("from-appdir") { Description = "Creates an AppImage from an existing AppDir directory." };
         fromAppDirCmd.Add(appDirPath);
         fromAppDirCmd.Add(outputFile);
         fromAppDirCmd.Add(execRel);
+        // Accepted for compatibility: the AppDir already contains its desktop entry and AppStream metadata
         fromAppDirMetadata.AddTo(fromAppDirCmd);
         fromAppDirCmd.SetAction(async parseResult =>
         {
             var directory = parseResult.GetValue(appDirPath)!;
             var output = parseResult.GetValue(outputFile)!;
             var relativeExec = parseResult.GetValue(execRel);
-            var opts = fromAppDirBinder.Bind(parseResult);
-            await ExecutionWrapper.ExecuteWithLogging("appimage-from-appdir", output.FullName, logger => CreateAppImageFromAppDir(directory, output, relativeExec, opts, logger));
+            await ExecutionWrapper.ExecuteWithLogging("appimage-from-appdir", output.FullName, logger => CreateAppImageFromAppDir(directory, output, relativeExec, logger));
         });
 
         appImageCommand.Add(appDirCmd);
@@ -144,21 +96,32 @@ public static class AppImageCommand
         var container = new DirectoryContainer(dirInfo);
         var root = container.AsRoot();
 
-        return BuildAppImageMetadata(options, root, Maybe<ApplicationInfo>.None, logger)
-            .Bind(metadata => new AppImageFactory().BuildAppDir(root, metadata, logger: logger))
+        var setup = new FromDirectoryOptions();
+        setup.From(options);
+
+        return BuildUtils.GetExecutable(root, setup, logger)
+            .Bind(exec => BuildUtils.GetArch(setup, exec).Map(arch => (exec, arch)))
+            .Map(tuple => BuildUtils.CreateMetadata(
+                setup,
+                root,
+                tuple.arch,
+                tuple.exec,
+                setup.IsTerminal.GetValueOrDefault(false),
+                Maybe<string>.None,
+                logger))
+            .Bind(metadata => new AppImageFactory().BuildAppDir(root, metadata, new AppImageOptions { Icon = setup.Icon }, logger))
             .Bind(rootDir => rootDir.WriteTo(outputDir.FullName))
             .WriteResult();
     }
 
-    private static Task CreateAppImageFromAppDir(DirectoryInfo appDir, FileInfo outputFile, string? executableRelativePath, Options options, ILogger logger)
+    private static Task CreateAppImageFromAppDir(DirectoryInfo appDir, FileInfo outputFile, string? executableRelativePath, ILogger logger)
     {
         logger.Debug("Packaging AppImage from AppDir {Directory}", appDir.FullName);
         var dirInfo = FileSystem.DirectoryInfo.New(appDir.FullName);
         var container = new DirectoryContainer(dirInfo);
         var root = container.AsRoot();
 
-        return BuildAppImageMetadata(options, root, Maybe<ApplicationInfo>.None, logger)
-            .Bind(metadata => new AppImageFactory().CreateFromAppDir(root, metadata, executableRelativePath, null))
+        return new AppImageFactory().CreateFromAppDir(root, executableRelativePath)
             .Bind(x => x.ToByteSource())
             .Bind(source => source.WriteTo(outputFile.FullName))
             .WriteResult();

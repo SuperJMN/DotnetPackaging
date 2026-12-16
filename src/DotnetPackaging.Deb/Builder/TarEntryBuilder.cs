@@ -28,7 +28,7 @@ internal static class TarEntryBuilder
         {
             var desktopContents = TextTemplates.DesktopFileContents(executablePath, metadata);
             entries.Add(new FileTarEntry(
-                $"./usr/share/applications/{metadata.Package.ToLowerInvariant()}.desktop",
+                $"./usr/share/applications/{metadata.DesktopFileName}",
                 AsciiByteSource(desktopContents),
                 Misc.RegularFileProperties()));
         }

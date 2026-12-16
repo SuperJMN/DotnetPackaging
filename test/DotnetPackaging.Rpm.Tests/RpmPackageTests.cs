@@ -36,7 +36,7 @@ public class RpmPackageTests
         paths.Should().Contain("/opt/sample-app/config");
         paths.Should().Contain("/opt/sample-app/sample-app");
         paths.Should().Contain("/opt/sample-app/config/settings.json");
-        paths.Should().Contain("/usr/share/applications/sample-app.desktop");
+        paths.Should().Contain("/usr/share/applications/com.sample-app.desktop");
         paths.Should().Contain("/usr/bin/sample-app");
     }
 
@@ -48,7 +48,7 @@ public class RpmPackageTests
         {
             "opt/sample-app/sample-app",
             "opt/sample-app/config/settings.json",
-            "usr/share/applications/sample-app.desktop",
+            "usr/share/applications/com.sample-app.desktop",
             "usr/bin/sample-app"
         });
 

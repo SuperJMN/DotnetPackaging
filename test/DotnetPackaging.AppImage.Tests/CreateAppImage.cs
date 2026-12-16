@@ -3,7 +3,6 @@ using System.Text;
 using System.Text.Json;
 using CSharpFunctionalExtensions;
 using DotnetPackaging.AppImage.Core;
-using DotnetPackaging.AppImage.Metadata;
 using FluentAssertions;
 using Zafiro.DivineBytes;
 using Zafiro.DivineBytes.System.IO;
@@ -55,7 +54,7 @@ public class CreateAppImage
 
         var builder = new AppImageFactory(new FixedRuntimeProvider());
         var appImage = builder
-            .Create(root, new AppImageMetadata("com.superjmn.sampleapp", "Sample App", "sampleapp"));
+            .Create(root, TestMetadata.Create("com.superjmn.sampleapp", "Sample App", "sampleapp"));
 
         var bytes = await appImage
             .Bind(x => x.ToByteSource())

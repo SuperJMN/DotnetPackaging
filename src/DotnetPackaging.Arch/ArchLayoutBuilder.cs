@@ -27,13 +27,13 @@ internal static class ArchLayoutBuilder
         if (!metadata.Service.HasValue)
         {
             entries.Add(TextEntry(
-                $"usr/share/applications/{package}.desktop",
+                $"usr/share/applications/{metadata.DesktopFileName}",
                 TextTemplates.DesktopFileContents(executablePath, metadata)));
+            entries.Add(TextEntry(
+                $"usr/share/metainfo/{metadata.MetainfoFileName}",
+                TextTemplates.AppStream(metadata)));
         }
         entries.Add(TextEntry($"usr/bin/{package}", TextTemplates.RunScript(executablePath), executable: true));
-        entries.Add(TextEntry(
-            $"usr/share/metainfo/{package}.metainfo.xml",
-            TextTemplates.AppStream(metadata)));
         if (metadata.Service.HasValue)
         {
             entries.Add(TextEntry(
