@@ -34,7 +34,7 @@ public sealed class AppImagePackager
 
         var log = logger ?? Log.Logger;
         var setup = new FromDirectoryOptions().ApplyOverrides(metadata.PackageOptions);
-        var appImageOptions = CopyOptions(metadata.AppImageOptions, setup.Icon);
+        var appImageOptions = metadata.AppImageOptions.WithIcon(setup.Icon);
 
         return BuildUtils.GetExecutable(container, setup, log)
             .Bind(exec => BuildUtils.GetArch(setup, exec).Map(arch => (exec, arch)))
@@ -52,14 +52,5 @@ public sealed class AppImagePackager
                 var appImageResult = await factory.Create(container, packageMetadata, tuple.exec, tuple.arch, appImageOptions, log);
                 return await appImageResult.Bind(appImage => appImage.ToByteSource());
             });
-    }
-
-    private static AppImageOptions CopyOptions(AppImageOptions source, Maybe<IIcon> icon)
-    {
-        return new AppImageOptions
-        {
-            IconNameOverride = source.IconNameOverride,
-            Icon = icon
-        };
     }
 }

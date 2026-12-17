@@ -77,6 +77,7 @@ Swap `deb` for `appimage`, `rpm`, `arch`, `dmg`, `msix`, or `exe` (for `exe from
 
 - `dotnetpackager appimage appdir --directory <publish-dir> --output-dir <appdir>` — create an AppDir without packing `.AppImage`.
 - `dotnetpackager appimage from-appdir --directory <appdir> --output <file.AppImage> [--executable-relative-path usr/bin/MyApp]` — pack an existing AppDir.
+- AppImage `from-project`, `from-directory` and `from-appdir` accept `--update-information "gh-releases-zsync|<owner>|<repo>|latest|MyApp-*-x86_64.AppImage.zsync"` (also `zsync|<url>` and `pling-v1-zsync|<product id>|<AppImage file name pattern>`, whose `.zsync` Pling makes itself): the string is embedded in the runtime (`--appimage-updateinformation` prints it) and `<output>.zsync` is written beside the AppImage. Without it, no `.zsync` is written.
 - `dotnetpackager dmg verify --file <file.dmg>` — verify that a `.dmg` has a valid macOS-compatible structure.
 
 ## C# NuGet Libraries
@@ -88,6 +89,8 @@ Three supported programmatic entry points:
 1. **Publish & pack one format:** `await new DebPackager().PackProject(csprojPath, outputPath, opts => opts.WithVersion("1.0.0"), pub => pub.Rid = "linux-x64")`
 2. **Publish once, pack multiple formats with `.csproj` metadata:** create `ProjectPackagingContext.FromProject(csprojPath)`, publish with `DotnetPublisher`, then call `PackPublishedProject(container, context, outputPath)` on `DebPackager`, `RpmPackager`, `AppImagePackager`, `DmgPackager`, or `ExePackager`.
 3. **Pack an existing directory:** wrap the folder in `new DirectoryContainer(new FileSystem().DirectoryInfo.New(dir)).AsRoot()` and call `packager.Pack(root, options).Bind(pkg => pkg.WriteTo(outputPath))`.
+
+AppImage self-update: set `options.AppImageOptions.UpdateInformation` (`UpdateInformation.GitHubReleases(owner, repo, "latest", "MyApp-*-x86_64.AppImage.zsync")`, `UpdateInformation.Zsync(uri)` or `UpdateInformation.Parse(raw)`); `PackProject` and `PackPublishedProject` then embed it and write `<outputPath>.zsync`. After `Pack`, use `ZsyncFile.Create(FileByteSource.OpenRead(path), Path.GetFileName(path))`.
 
 ## Documentation
 

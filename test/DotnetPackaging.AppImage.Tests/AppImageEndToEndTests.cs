@@ -20,6 +20,8 @@ namespace DotnetPackaging.AppImage.Tests;
 
 public class AppImageEndToEndTests
 {
+    private const string FakeRuntime = "FAKE_RUNTIME";
+
     [Fact]
     public async Task Create_produces_appimage_bytes()
     {
@@ -30,7 +32,7 @@ public class AppImageEndToEndTests
             IconNameOverride = Maybe<string>.From("custom-icon"),
         };
 
-        var runtimeProvider = new FakeRuntimeProvider();
+        var runtimeProvider = new FakeRuntimeProvider(FakeRuntime);
         var factory = new AppImageFactory(runtimeProvider);
 
         var result = await factory.Create(root, metadata, TestMetadata.Executable(root), Architecture.X64, options);
@@ -39,7 +41,7 @@ public class AppImageEndToEndTests
         var container = result.Value;
 
         container.Runtime.Architecture.Should().Be(Architecture.X64);
-        (await ReadAllText(container.Runtime)).Should().Be("FAKE_RUNTIME");
+        (await ReadAllText(container.Runtime)).Should().Be(FakeRuntime);
 
         var paths = EnumeratePaths(container.Container).ToList();
         paths.Should().Contain(new[]
@@ -127,7 +129,7 @@ public class AppImageEndToEndTests
         var sink = new CollectingSink();
         var logger = new LoggerConfiguration().WriteTo.Sink(sink).CreateLogger();
 
-        var result = await new AppImagePackager(new FakeRuntimeProvider()).Pack(root, new AppImagePackagerMetadata(), logger);
+        var result = await new AppImagePackager(new FakeRuntimeProvider(FakeRuntime)).Pack(root, new AppImagePackagerMetadata(), logger);
 
         result.Should().Succeed();
         sink.Events.Should().Contain(logEvent => logEvent.Level == LogEventLevel.Warning
@@ -157,7 +159,7 @@ public class AppImageEndToEndTests
         var sink = new CollectingSink();
         var logger = new LoggerConfiguration().WriteTo.Sink(sink).CreateLogger();
 
-        var result = await new AppImagePackager(new FakeRuntimeProvider()).Pack(root, new AppImagePackagerMetadata(), logger);
+        var result = await new AppImagePackager(new FakeRuntimeProvider(FakeRuntime)).Pack(root, new AppImagePackagerMetadata(), logger);
 
         result.Should().Succeed();
         sink.Events.Should().Contain(logEvent => logEvent.Level == LogEventLevel.Warning
@@ -288,7 +290,7 @@ public class AppImageEndToEndTests
         var sink = new CollectingSink();
         var logger = new LoggerConfiguration().WriteTo.Sink(sink).CreateLogger();
 
-        var result = await new AppImagePackager(new FakeRuntimeProvider()).Pack(root, new AppImagePackagerMetadata(), logger);
+        var result = await new AppImagePackager(new FakeRuntimeProvider(FakeRuntime)).Pack(root, new AppImagePackagerMetadata(), logger);
 
         result.Should().Succeed();
         sink.Events.Should().Contain(logEvent => logEvent.Level == LogEventLevel.Warning
@@ -305,7 +307,7 @@ public class AppImageEndToEndTests
         var metadata = new AppImagePackagerMetadata();
         metadata.PackageOptions.WithId("io.github.example.sampleapp");
 
-        var result = await new AppImagePackager(new FakeRuntimeProvider()).Pack(root, metadata, logger);
+        var result = await new AppImagePackager(new FakeRuntimeProvider(FakeRuntime)).Pack(root, metadata, logger);
 
         result.Should().Succeed();
         sink.Events.Should().NotContain(logEvent => logEvent.RenderMessage().Contains("reverse-DNS"));
@@ -313,12 +315,12 @@ public class AppImageEndToEndTests
 
     private static async Task<Dictionary<string, byte[]?>> PackAndReadFiles(IContainer root, AppImagePackagerMetadata metadata)
     {
-        var packager = new AppImagePackager(new FakeRuntimeProvider());
+        var packager = new AppImagePackager(new FakeRuntimeProvider(FakeRuntime));
 
         var result = await packager.Pack(root, metadata);
 
         result.Should().Succeed();
-        var squashFs = (await result.Value.ReadAll()).Value.Skip("FAKE_RUNTIME".Length).ToArray();
+        var squashFs = (await result.Value.ReadAll()).Value.Skip(FakeRuntime.Length).ToArray();
         return SquashFSTests.SquashFsReader.Walk(squashFs).ToDictionary(entry => entry.Path, entry => entry.Content);
     }
 
@@ -358,21 +360,6 @@ public class AppImageEndToEndTests
         public List<LogEvent> Events { get; } = new();
 
         public void Emit(LogEvent logEvent) => Events.Add(logEvent);
-    }
-
-    private sealed class FakeRuntimeProvider : IRuntimeProvider
-    {
-        private readonly IRuntime runtime = new Runtime(ByteSource.FromString("FAKE_RUNTIME"), Architecture.X64);
-
-        public Task<Result<IRuntime>> Create(Architecture architecture)
-        {
-            if (!ReferenceEquals(architecture, Architecture.X64))
-            {
-                return Task.FromResult(Result.Failure<IRuntime>("Unexpected architecture"));
-            }
-
-            return Task.FromResult(Result.Success(runtime));
-        }
     }
 
     private static class Helpers

@@ -102,6 +102,7 @@ Packaging formats: status and details
   - Status: supported and used. Library: src/DotnetPackaging.AppImage (net10.0).
   - How it works: builds an AppDir from a published app directory, generates AppRun, .desktop and AppStream files, discovers icons, then creates a SquashFS and concatenates the official AppImage runtime.
   - Runtime retrieval: downloads AppImageKit runtime per architecture (x86_64/armhf/aarch64) via RuntimeFactory. No external tools required (no linuxdeploy, no appimagetool).
+  - Update information: AppImageOptions.UpdateInformation (CLI --update-information on from-directory, from-project and from-appdir) is written into the runtime's .upd_info ELF section before the SquashFS is appended, and a zsyncmake 0.6.2 compatible <output>.zsync is generated in managed code from the AppImage written to disk (AppImageOutput, ZsyncFile). Without it, no .zsync is written.
   - Icon strategy: automatic discovery under the provided directory; if none, falls back to common names (icon.svg, icon-512.png, icon-256.png, icon.png). The resolved icon is written at the AppDir root as <icon-name>.png/.svg (the name in the .desktop Icon= key), under usr/share/icons/hicolor and, when a PNG is available, as .DirIcon; a warning is logged when no icon can be found.
   - Debugging: set DOTNETPACKAGING_VERBOSE=1 (or pass --verbose) for detailed logs; DOTNETPACKAGING_DEBUG=1 is also accepted.
 - Debian .deb (Linux)
@@ -135,7 +136,7 @@ Packaging formats: status and details
 CLI tool (dotnet tool)
 - Project: src/DotnetPackaging.Tool (PackAsTool=true, ToolCommandName=dotnetpackager).
 - Commands available (canonical subcommands: from-project and from-directory; legacy `<format> --directory` is deprecated):
-  - appimage: from-directory, from-project, appdir, from-appdir.
+  - appimage: from-directory, from-project, appdir, from-appdir (all but appdir accept --update-information and then also write <output>.zsync).
   - deb: from-directory, from-project (supports --service systemd options).
   - rpm: from-directory, from-project (supports --service systemd options).
   - arch: from-directory, from-project (supports --service systemd options).

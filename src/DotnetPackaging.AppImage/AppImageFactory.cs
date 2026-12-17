@@ -36,7 +36,8 @@ internal class AppImageFactory
 
         var rootContainer = planResult.Value.ToRootContainer();
 
-        var runtimeResult = await runtimeProvider.Create(architecture);
+        var runtimeResult = await runtimeProvider.Create(architecture)
+            .Bind(runtime => runtime.With((options ?? new AppImageOptions()).UpdateInformation));
         if (runtimeResult.IsFailure)
         {
             return Result.Failure<AppImageContainer>(runtimeResult.Error);
@@ -69,9 +70,11 @@ internal class AppImageFactory
         return planResult.Map(plan => (IContainer)plan.ToRootContainer());
     }
 
-    // New: create directly from an AppDir-shaped container (no file synthesis, no icon heuristics)
+    // Create directly from an AppDir-shaped container (no file synthesis, no icon heuristics).
+    // Only the options that apply to a finished AppDir are used: the update information
     public Task<Result<AppImageContainer>> CreateFromAppDir(
         IContainer appDir,
+        AppImageOptions options,
         string? executableRelativePath = null,
         Architecture? architectureOverride = null)
     {
@@ -88,7 +91,7 @@ internal class AppImageFactory
         return execResult.Bind(executable =>
         {
             // Use the appDir container as-is; assume it already contains AppRun, .desktop, icons, etc.
-            var appImage = from rt in runtimeProvider.Create(executable.Architecture)
+            var appImage = from rt in runtimeProvider.Create(executable.Architecture).Bind(runtime => runtime.With(options.UpdateInformation))
                              from unixDir in Result.Try(() => appDir.ToUnixDirectory(new MetadataResolver(executable)))
                              select new AppImageContainer(rt, unixDir);
             return appImage;

@@ -151,6 +151,26 @@ The Linux packages derive the default `<package>` name from the application name
 
 ## Format-specific examples
 
+### AppImage update information and `.zsync`
+
+Set `AppImageOptions.UpdateInformation` so tools such as AppImageUpdate can update the AppImage in place. The string is embedded in the runtime's `.upd_info` section, and `PackProject` and `PackPublishedProject` also write `<outputPath>.zsync` beside the AppImage (its `Filename` and `URL` are the AppImage's file name, in the format of `zsyncmake` 0.6.2). Without update information nothing changes and no `.zsync` is written.
+
+```csharp
+using DotnetPackaging.AppImage;
+
+var updateInformation = UpdateInformation.GitHubReleases("me", "myapp", "latest", "MyApp-*-x86_64.AppImage.zsync");
+// Also: UpdateInformation.Zsync(new Uri("https://example.com/MyApp-x86_64.AppImage.zsync")) or UpdateInformation.Parse("<string>")
+
+var result = await updateInformation.Bind(info => new AppImagePackager().PackProject(
+    "./src/MyApp/MyApp.csproj",
+    "./artifacts/MyApp-1.0.0-x86_64.AppImage",
+    options => options.AppImageOptions.UpdateInformation = info,
+    publish => publish.Rid = "linux-x64"));
+// writes MyApp-1.0.0-x86_64.AppImage and MyApp-1.0.0-x86_64.AppImage.zsync
+```
+
+`Pack` returns only the AppImage. When you write it yourself, create the `.zsync` from the file on disk with `ZsyncFile.Create(FileByteSource.OpenRead(path), Path.GetFileName(path))` and write it to `path + ".zsync"`.
+
 ### Linux systemd service (`.deb` or `.rpm`)
 
 ```csharp

@@ -28,6 +28,7 @@ public class PackagingTests : IDisposable
         var output = Path.Combine(temp.Path, "TestApp.AppImage");
         await ExecutePackagingCommand("appimage", output, "--arch x64");
         File.Exists(output).Should().BeTrue();
+        File.Exists(output + ".zsync").Should().BeFalse();
     }
 
     [Fact]
