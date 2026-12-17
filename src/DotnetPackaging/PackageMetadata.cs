@@ -45,6 +45,10 @@ public record PackageMetadata
     public Maybe<IIcon> Icon { get; init; } = Maybe<IIcon>.None;
     public Maybe<IByteSource> SvgIcon { get; init; } = Maybe<IByteSource>.None;
     public IReadOnlyDictionary<string, IByteSource> IconFiles { get; init; } = new Dictionary<string, IByteSource>();
+    /// <summary>
+    /// Name of the icon that <see cref="IconFiles"/> install under the hicolor theme, when there are any.
+    /// </summary>
+    public Maybe<string> InstalledIconName { get; init; } = Maybe<string>.None;
     public Maybe<IByteSource> DirIcon { get; init; } = Maybe<IByteSource>.None;
     public Maybe<IEnumerable<Uri>> ScreenshotUrls { get; init; } = Maybe<IEnumerable<Uri>>.None;
     public Maybe<string> Summary { get; init; } = Maybe<string>.None;
@@ -65,11 +69,6 @@ public record PackageMetadata
     public string ComponentId => Id.GetValueOrDefault($"com.{Package.ToLowerInvariant()}");
     public string DesktopFileName => $"{ComponentId}.desktop";
     public string MetainfoFileName => $"{ComponentId}.metainfo.xml";
-
-    /// <summary>
-    /// Name of the icon that the package installs under the hicolor theme, when it ships icon files.
-    /// </summary>
-    public Maybe<string> InstalledIconName => IconFiles.Any() ? Maybe.From(Package.ToLowerInvariant()) : Maybe<string>.None;
 
     public Maybe<string> Section { get; init; } = Maybe<string>.None;
     public Maybe<string> Priority { get; init; } = Maybe<string>.None;
