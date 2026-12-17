@@ -150,7 +150,7 @@ The desktop entry is the same in every format, UTF-8 encoded:
 | `X-Developer-Name` | `--vendor`; omitted when none is given |
 | `X-AppImage-Version` | `--version`, in AppImages only |
 
-Lists end with `;`, and line breaks and backslashes in values are escaped as the Desktop Entry specification requires.
+Lists end with `;`, and values (including leading spaces, `Exec` and `Icon`) are escaped as the Desktop Entry specification requires.
 
 The metainfo takes `project_license` from `--license`, `developer_name` from `--vendor`, the homepage, and the screenshots; each element is omitted when its value is unknown. Packages built with `--service` contain neither file.
 
