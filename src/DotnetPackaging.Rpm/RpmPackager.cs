@@ -42,7 +42,7 @@ public sealed class RpmPackager
                     Maybe<string>.None,
                     log);
 
-                var plan = RpmLayoutBuilder.Build(container, packageMetadata, tuple.exec);
+                var plan = RpmLayoutBuilder.Build(container, packageMetadata, tuple.exec, log);
                 return await Builder.RpmPackager.CreatePackage(packageMetadata, plan);
             });
     }

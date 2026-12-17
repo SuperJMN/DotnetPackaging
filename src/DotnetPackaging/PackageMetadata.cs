@@ -45,6 +45,10 @@ public record PackageMetadata
     public Maybe<IIcon> Icon { get; init; } = Maybe<IIcon>.None;
     public Maybe<IByteSource> SvgIcon { get; init; } = Maybe<IByteSource>.None;
     public IReadOnlyDictionary<string, IByteSource> IconFiles { get; init; } = new Dictionary<string, IByteSource>();
+    /// <summary>
+    /// Name of the icon that <see cref="IconFiles"/> install under the hicolor theme, when there are any.
+    /// </summary>
+    public Maybe<string> InstalledIconName { get; init; } = Maybe<string>.None;
     public Maybe<IByteSource> DirIcon { get; init; } = Maybe<IByteSource>.None;
     public Maybe<IEnumerable<Uri>> ScreenshotUrls { get; init; } = Maybe<IEnumerable<Uri>>.None;
     public Maybe<string> Summary { get; init; } = Maybe<string>.None;

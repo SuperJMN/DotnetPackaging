@@ -43,7 +43,7 @@ public sealed class DebPackager
                     Maybe<string>.None,
                     log);
 
-                var entries = TarEntryBuilder.From(container, packageMetadata, tuple.exec).ToArray();
+                var entries = TarEntryBuilder.From(container, packageMetadata, tuple.exec, log).ToArray();
                 var scripts = BuildMaintainerScripts(packageMetadata);
                 var deb = new Archives.Deb.DebFile(packageMetadata, entries, scripts);
                 return Result.Success<IByteSource>(DebMixin.ToByteSource(deb));

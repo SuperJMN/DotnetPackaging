@@ -117,6 +117,22 @@ CLI flags always override inferred values.
 
 `<id>` is `--appId` (or the project's App ID) exactly as given, or `com.<package>` when there is none. AppStream validators require a reverse-DNS ID such as `io.github.owner.app`, so pass one to publish in software centers or the AppImage catalog.
 
+The desktop entry is the same in every format, UTF-8 encoded:
+
+| Key | Value |
+|---|---|
+| `Name` | `--application-name` |
+| `Comment` | `--comment`, else `--summary`, else the description; omitted when none is known |
+| `Icon` | the icon name: always in AppImages; in `deb`, `rpm` and `arch` only when the package installs an icon |
+| `Exec`, `Terminal` | the installed executable; `--is-terminal` |
+| `Categories` | `--main-category` and `--additional-categories`; `Utility` with a warning when none is given |
+| `Keywords` | `--keywords`; omitted when none are given |
+| `StartupWMClass` | `--wm-class` (or the inferred one) |
+| `X-Developer-Name` | `--vendor`; omitted when none is given |
+| `X-AppImage-Version` | `--version`, in AppImages only |
+
+Lists end with `;`, and line breaks and backslashes in values are escaped as the Desktop Entry specification requires.
+
 The metainfo takes `project_license` from `--license`, `developer_name` from `--vendor`, the homepage, and the screenshots; each element is omitted when its value is unknown. Packages built with `--service` contain neither file.
 
 **Changed from earlier versions:**
@@ -125,6 +141,7 @@ The metainfo takes `project_license` from `--license`, `developer_name` from `--
 - `deb`, `rpm` and `arch` packages named the desktop entry `<package>.desktop`, and `rpm` and `arch` the metainfo `<package>.metainfo.xml`. Upgrading an installed package replaces the old files; launchers that users pinned under the old desktop file name must be pinned again.
 - The component ID in `rpm` and `arch` metainfo was always lowercased, and was the lowercased application name when there was no App ID.
 - `rpm` and `arch` service packages contained a metainfo file.
+- `deb` and `rpm` wrote the desktop entry as ASCII (non-ASCII characters became `?`); `deb`, `rpm` and `arch` entries had no `Categories` when none were given, did not end lists with `;`, used only `--comment` for `Comment`, and carried `X-AppImage-Version`. AppImage entries had blank lines for absent keys, preferred the description over the summary for `Comment`, and lacked `X-Developer-Name`.
 - `appimage appdir` without `--appId` removed spaces and hyphens from the package name used in the ID and the icon name: `--application-name "My App"` gave `com.myapp`, and now gives `com.my-app`, as `appimage from-directory` does.
 
 ---

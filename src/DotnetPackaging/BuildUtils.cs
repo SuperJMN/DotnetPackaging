@@ -21,7 +21,9 @@ public static class BuildUtils
     {
         var log = logger ?? Log.Logger;
         var package = ComputePackageName(setup, exec);
-        var iconPlan = IconDiscovery.Discover(container, package.ToLowerInvariant());
+        // The icon files under the hicolor theme and the desktop entry's Icon= share this name
+        var iconName = package.ToLowerInvariant();
+        var iconPlan = IconDiscovery.Discover(container, iconName);
         var label = containerName.GetValueOrDefault("container root");
 
         var iconFiles = new Dictionary<string, IByteSource>(iconPlan.IconFiles, StringComparer.Ordinal);
@@ -56,7 +58,7 @@ public static class BuildUtils
         if (setup.Icon.HasValue)
         {
             var rasterIcon = setup.Icon.Value;
-            var iconKey = $"usr/share/icons/hicolor/256x256/apps/{package.ToLowerInvariant()}.png";
+            var iconKey = $"usr/share/icons/hicolor/256x256/apps/{iconName}.png";
             IByteSource rasterSource = rasterIcon;
             iconFiles[iconKey] = rasterSource;
             discoveredIcon = Maybe<IIcon>.From(rasterIcon);
@@ -84,6 +86,7 @@ public static class BuildUtils
             Icon = icon,
             SvgIcon = svgIcon,
             IconFiles = iconFiles,
+            InstalledIconName = iconFiles.Count > 0 ? Maybe.From(iconName) : Maybe<string>.None,
             DirIcon = dirIcon,
             Id = setup.Id,
             Name = name,

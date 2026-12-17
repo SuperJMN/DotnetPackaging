@@ -1,4 +1,5 @@
 using System.Text;
+using Serilog;
 using Zafiro.DivineBytes;
 using DivinePath = Zafiro.DivineBytes.Path;
 
@@ -6,7 +7,7 @@ namespace DotnetPackaging.Rpm.Builder;
 
 internal static class RpmLayoutBuilder
 {
-    public static RpmLayout Build(IContainer container, PackageMetadata metadata, INamedByteSourceWithPath executable)
+    public static RpmLayout Build(IContainer container, PackageMetadata metadata, INamedByteSourceWithPath executable, ILogger logger)
     {
         var entries = new List<RpmEntry>();
         var appDir = $"/opt/{metadata.Package}";
@@ -14,7 +15,7 @@ internal static class RpmLayoutBuilder
         var execAbsolutePath = NormalizePath($"{appDir}/{executableRelativePath}");
 
         entries.AddRange(FilesFromContainer(container, metadata, executable, appDir));
-        entries.AddRange(ImplicitFiles(metadata, execAbsolutePath));
+        entries.AddRange(ImplicitFiles(metadata, execAbsolutePath, logger));
 
         var directoryEntries = BuildDirectoryEntries(entries, appDir);
         return new RpmLayout(directoryEntries.Concat(entries).ToList());
@@ -32,7 +33,7 @@ internal static class RpmLayoutBuilder
             });
     }
 
-    private static IEnumerable<RpmEntry> ImplicitFiles(PackageMetadata metadata, string execAbsolutePath)
+    private static IEnumerable<RpmEntry> ImplicitFiles(PackageMetadata metadata, string execAbsolutePath, ILogger logger)
     {
         var isService = metadata.Service.HasValue;
         var result = new List<RpmEntry>();
@@ -40,7 +41,7 @@ internal static class RpmLayoutBuilder
         if (!isService)
         {
             var desktopPath = NormalizePath($"/usr/share/applications/{metadata.DesktopFileName}");
-            var desktopContent = ByteSource.FromString(TextTemplates.DesktopFileContents(execAbsolutePath, metadata), Encoding.ASCII);
+            var desktopContent = DesktopEntryGenerator.Generate(metadata, execAbsolutePath, metadata.InstalledIconName, logger);
             result.Add(new RpmEntry(desktopPath, UnixFileProperties.RegularFileProperties(), desktopContent, RpmEntryType.File));
 
             var appStreamPath = NormalizePath($"/usr/share/metainfo/{metadata.MetainfoFileName}");

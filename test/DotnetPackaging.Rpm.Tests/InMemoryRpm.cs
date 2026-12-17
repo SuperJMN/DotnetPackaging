@@ -7,12 +7,18 @@ namespace DotnetPackaging.Rpm.Tests;
 
 internal static class InMemoryRpm
 {
-    public static async Task<RpmArchive> Pack(FromDirectoryOptions options)
+    public static async Task<RpmArchive> Pack(FromDirectoryOptions options, bool withIcon = false)
     {
-        var root = new Dictionary<string, IByteSource>
+        var files = new Dictionary<string, IByteSource>
         {
             ["sample-app"] = ByteSource.FromBytes(CreateElfStub()),
-        }.ToRootContainer();
+        };
+        if (withIcon)
+        {
+            files["icon.svg"] = ByteSource.FromString("<svg xmlns=\"http://www.w3.org/2000/svg\"/>");
+        }
+
+        var root = files.ToRootContainer();
         root.IsSuccess.Should().BeTrue(root.IsFailure ? root.Error : string.Empty);
 
         var package = await new RpmPackager().Pack(root.Value, options.WithExecutableName("sample-app"));

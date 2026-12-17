@@ -158,6 +158,51 @@ public class ArchPackagerTests
     }
 
     [Fact]
+    public async Task Desktop_entry_is_utf8_and_has_no_appimage_keys()
+    {
+        var archive = await BuildArchive(options => options
+            .WithName("Calculadora Científica")
+            .WithPackage("calculadora")
+            .WithId("io.github.example.calculadora")
+            .WithVersion("1.2.3")
+            .WithComment("Cálculo rápido")
+            .WithCategories(new Categories(MainCategory.Office, AdditionalCategory.Finance))
+            .WithKeywords(["cálculo", "math"])
+            .WithVendor("Ñandú Labs")
+            .WithExecutableName("sample"), withIcon: true);
+
+        archive.Single(entry => entry.Name == "usr/share/applications/io.github.example.calculadora.desktop").Text
+            .Should().Be(
+                "[Desktop Entry]\n"
+                + "Type=Application\n"
+                + "Name=Calculadora Científica\n"
+                + "Comment=Cálculo rápido\n"
+                + "Icon=calculadora\n"
+                + "Exec=\"/opt/calculadora/sample\"\n"
+                + "Terminal=false\n"
+                + "Categories=Office;Finance;\n"
+                + "Keywords=cálculo;math;\n"
+                + "StartupWMClass=sample\n"
+                + "X-Developer-Name=Ñandú Labs\n");
+    }
+
+    [Fact]
+    public async Task Desktop_entry_without_categories_or_icon_declares_utility_and_no_icon()
+    {
+        var archive = await BuildArchive();
+
+        archive.Single(entry => entry.Name == "usr/share/applications/com.sample.desktop").Text
+            .Should().Be(
+                "[Desktop Entry]\n"
+                + "Type=Application\n"
+                + "Name=Sample\n"
+                + "Exec=\"/opt/sample/sample\"\n"
+                + "Terminal=false\n"
+                + "Categories=Utility;\n"
+                + "StartupWMClass=sample\n");
+    }
+
+    [Fact]
     public async Task Service_package_contains_unit_and_install_hook()
     {
         var archive = await BuildArchive(options => options.WithService());
@@ -170,7 +215,8 @@ public class ArchPackagerTests
     }
 
     private static async Task<IReadOnlyList<ArchiveEntry>> BuildArchive(
-        Action<FromDirectoryOptions>? configure = null)
+        Action<FromDirectoryOptions>? configure = null,
+        bool withIcon = false)
     {
         var directory = Directory.CreateTempSubdirectory();
         try
@@ -178,6 +224,8 @@ public class ArchPackagerTests
             var nested = Directory.CreateDirectory(IOPath.Combine(directory.FullName, "sub"));
             await File.WriteAllTextAsync(IOPath.Combine(directory.FullName, "sample"), "#!/bin/sh\n");
             await File.WriteAllTextAsync(IOPath.Combine(nested.FullName, "data.txt"), "sample");
+            if (withIcon)
+                await File.WriteAllTextAsync(IOPath.Combine(directory.FullName, "icon.svg"), "<svg xmlns=\"http://www.w3.org/2000/svg\"/>");
 
             var fs = new FileSystem();
             var container = new DirectoryContainer(new DirectoryInfoWrapper(fs, directory)).AsRoot();
