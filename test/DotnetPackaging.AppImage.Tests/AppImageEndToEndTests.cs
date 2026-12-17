@@ -69,7 +69,7 @@ public class AppImageEndToEndTests
 
         var files = await PackAndReadFiles(root, metadata);
 
-        files["/usr/share/icons/hicolor/256x256/apps/sampleapp.png"].Should().Equal((await icon.ReadAll()).Value);
+        files["/usr/share/icons/hicolor/256x256/apps/sample-app.png"].Should().Equal((await icon.ReadAll()).Value);
         files["/.DirIcon"].Should().Equal((await icon.ReadAll()).Value);
     }
 
@@ -90,9 +90,9 @@ public class AppImageEndToEndTests
 
         var files = await PackAndReadFiles(rootResult.Value, metadata);
 
-        files["/usr/share/icons/hicolor/256x256/apps/sampleapp.png"].Should().Equal((await icon.ReadAll()).Value);
+        files["/usr/share/icons/hicolor/256x256/apps/sample-app.png"].Should().Equal((await icon.ReadAll()).Value);
         files["/.DirIcon"].Should().Equal((await icon.ReadAll()).Value);
-        files.Keys.Should().NotContain("/usr/share/icons/hicolor/scalable/apps/sampleapp.svg");
+        files.Keys.Should().NotContain("/usr/share/icons/hicolor/scalable/apps/sample-app.svg");
     }
 
     [Fact]
@@ -102,9 +102,9 @@ public class AppImageEndToEndTests
 
         var files = await PackAndReadFiles(root, new AppImagePackagerMetadata());
 
-        Encoding.UTF8.GetString(files["/com.sampleapp.desktop"]!).Should().Contain("Icon=sampleapp\n");
-        files["/sampleapp.png"].Should().Equal(Helpers.CreateFilledBytes(64, 0x42));
-        Encoding.UTF8.GetString(files["/sampleapp.svg"]!).Should().Be("<svg>minimal-icon-content</svg>");
+        Encoding.UTF8.GetString(files["/com.sample-app.desktop"]!).Should().Contain("Icon=sample-app\n");
+        files["/sample-app.png"].Should().Equal(Helpers.CreateFilledBytes(64, 0x42));
+        Encoding.UTF8.GetString(files["/sample-app.svg"]!).Should().Be("<svg>minimal-icon-content</svg>");
     }
 
     [Fact]
@@ -117,7 +117,7 @@ public class AppImageEndToEndTests
 
         var files = await PackAndReadFiles(root, metadata);
 
-        files["/sampleapp.png"].Should().Equal((await icon.ReadAll()).Value);
+        files["/sample-app.png"].Should().Equal((await icon.ReadAll()).Value);
     }
 
     [Fact]
@@ -133,7 +133,7 @@ public class AppImageEndToEndTests
         sink.Events.Should().Contain(logEvent => logEvent.Level == LogEventLevel.Warning
                                                  && logEvent.RenderMessage().Contains("icon")
                                                  && logEvent.RenderMessage().Contains("AppImage")
-                                                 && logEvent.RenderMessage().Contains("sampleapp"));
+                                                 && logEvent.RenderMessage().Contains("sample-app"));
     }
 
     [Fact]
@@ -143,8 +143,8 @@ public class AppImageEndToEndTests
 
         var files = await PackAndReadFiles(root, new AppImagePackagerMetadata());
 
-        var desktopEntry = Encoding.UTF8.GetString(files["/com.sampleapp.desktop"]!);
-        var appStream = Encoding.UTF8.GetString(files["/usr/share/metainfo/com.sampleapp.metainfo.xml"]!);
+        var desktopEntry = Encoding.UTF8.GetString(files["/com.sample-app.desktop"]!);
+        var appStream = Encoding.UTF8.GetString(files["/usr/share/metainfo/com.sample-app.metainfo.xml"]!);
         desktopEntry.Should().NotContain("Comment=");
         appStream.Should().Contain("<summary>SampleApp</summary>");
         appStream.Should().NotContain("<description>");
@@ -173,8 +173,8 @@ public class AppImageEndToEndTests
 
         var files = await PackAndReadFiles(root, metadata);
 
-        var desktopEntry = Encoding.UTF8.GetString(files["/com.sampleapp.desktop"]!);
-        var appStream = Encoding.UTF8.GetString(files["/usr/share/metainfo/com.sampleapp.metainfo.xml"]!);
+        var desktopEntry = Encoding.UTF8.GetString(files["/com.sample-app.desktop"]!);
+        var appStream = Encoding.UTF8.GetString(files["/usr/share/metainfo/com.sample-app.metainfo.xml"]!);
         desktopEntry.Should().Contain("Comment=Computes FIFO stock valuations\n");
         appStream.Should().Contain("<p>Computes FIFO stock valuations</p>");
     }
@@ -235,7 +235,7 @@ public class AppImageEndToEndTests
     {
         var files = await PackAndReadFiles(Helpers.CreateApplicationRoot(), new AppImagePackagerMetadata());
 
-        var component = XElement.Parse(Encoding.UTF8.GetString(files["/usr/share/metainfo/com.sampleapp.metainfo.xml"]!));
+        var component = XElement.Parse(Encoding.UTF8.GetString(files["/usr/share/metainfo/com.sample-app.metainfo.xml"]!));
         component.Elements().Select(element => element.Name.LocalName)
             .Should().Equal("id", "metadata_license", "name", "summary", "launchable", "provides");
     }
@@ -247,7 +247,7 @@ public class AppImageEndToEndTests
 
         var files = await PackAndReadFiles(root, new AppImagePackagerMetadata());
 
-        Encoding.UTF8.GetString(files["/com.sampleapp.desktop"]!).Should().Contain("Categories=Utility;\n");
+        Encoding.UTF8.GetString(files["/com.sample-app.desktop"]!).Should().Contain("Categories=Utility;\n");
     }
 
     [Fact]
@@ -293,7 +293,7 @@ public class AppImageEndToEndTests
         result.Should().Succeed();
         sink.Events.Should().Contain(logEvent => logEvent.Level == LogEventLevel.Warning
                                                  && logEvent.RenderMessage().Contains("reverse-DNS")
-                                                 && logEvent.RenderMessage().Contains("com.sampleapp"));
+                                                 && logEvent.RenderMessage().Contains("com.sample-app"));
     }
 
     [Fact]

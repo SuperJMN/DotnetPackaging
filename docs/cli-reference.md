@@ -106,6 +106,25 @@ When using `from-project`, DotnetPackaging automatically reads your `.csproj` an
 
 CLI flags always override inferred values.
 
+## Default package name (Linux formats)
+
+For `appimage`, `deb`, `rpm` and `arch`, the package name (`<package>`) is used in `/opt/<package>`, `/usr/bin/<package>`, package metadata, icon names, and the fallback component ID (`com.<package>`). When no explicit package name is set via `FromDirectoryOptions.WithPackage`, DotnetPackaging derives a conventional name from `--application-name` (or from the executable filename with `.Desktop`/`-desktop`/`_desktop`/` desktop` stripped when no application name is given):
+
+1. Decomposes Unicode (NFD) and drops combining marks (`Calculadora Científica` → `calculadora-cientifica`, `Año Nuevo` → `ano-nuevo`).
+2. Splits CamelCase into words before lowercasing: between a lowercase letter or digit and an uppercase letter (`FifoCalculator` → `fifo-calculator`, `Mp3Player` → `mp3-player`, `Win32Tool` → `win32-tool`), and before the last uppercase letter of an acronym followed by lowercase (`FIFOCalculator` → `fifo-calculator`, `MyHTTPServer` → `my-http-server`).
+3. Lowercases and replaces whitespace, `_`, `.`, and any other character outside `[a-z0-9+-]` with `-` (`Foo/Bar` → `foo-bar`, `Angor.Avalonia` → `angor-avalonia`, `DotnetDeployer.Fleet` → `dotnet-deployer-fleet`). `+` is preserved (`Notepad++` → `notepad++`).
+4. Collapses consecutive `-` into one, and trims `-` from both ends and `+` from the start so the name begins with a letter or digit (`My - App` / `-My App-` → `my-app`).
+5. Falls back to `app` with a warning if nothing remains (for example, a name without Latin letters or digits).
+
+An explicit package name supplied through `FromDirectoryOptions.WithPackage` keeps its previous sanitization without splitting CamelCase or replacing dots.
+
+**Changed from earlier versions:**
+
+- Earlier versions deleted accented letters instead of transliterating them, kept CamelCase unsplit and dots intact, and left leading/trailing hyphens or dots (`FifoCalculator` → `fifocalculator`, `Angor.Avalonia` → `angor.avalonia`).
+- For apps whose derived name changes (CamelCase or dotted names without an explicit package name), installed packages are not upgraded in place: the new name is a separate package, so users remove the old one.
+- Because `PackageMetadata.ComponentId` falls back to `com.<package>` when no `--appId` / `ApplicationId` is given, the fallback AppStream ID and desktop entry filename (`<id>.desktop`) change too. Apps that set `--appId` or `ApplicationId` keep theirs.
+- Windows (`exe`) and macOS (`dmg`) derive their identifiers separately and are not affected.
+
 ## Desktop entry and AppStream metadata (Linux formats)
 
 `appimage`, `deb`, `rpm` and `arch` name the desktop entry after the application ID, and `appimage`, `rpm` and `arch` also ship the same AppStream metainfo:
