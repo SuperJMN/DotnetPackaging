@@ -77,7 +77,7 @@ Swap `deb` for `appimage`, `rpm`, `arch`, `dmg`, `msix`, or `exe` (for `exe from
 
 - `dotnetpackager appimage appdir --directory <publish-dir> --output-dir <appdir>` — create an AppDir without packing `.AppImage`.
 - `dotnetpackager appimage from-appdir --directory <appdir> --output <file.AppImage> [--executable-relative-path usr/bin/MyApp]` — pack an existing AppDir.
-- AppImage `from-project`, `from-directory` and `from-appdir` accept `--update-information "gh-releases-zsync|<owner>|<repo>|latest|MyApp-*-x86_64.AppImage.zsync"` (also `zsync|<url>` and `pling-v1-zsync|<id>|<pattern>`): the string is embedded in the runtime (`--appimage-updateinformation` prints it) and `<output>.zsync` is written beside the AppImage. Without it, no `.zsync` is written.
+- AppImage `from-project`, `from-directory` and `from-appdir` accept `--update-information "gh-releases-zsync|<owner>|<repo>|latest|MyApp-*-x86_64.AppImage.zsync"` (also `zsync|<url>` and `pling-v1-zsync|<product id>|<AppImage file name pattern>`, whose `.zsync` Pling makes itself): the string is embedded in the runtime (`--appimage-updateinformation` prints it) and `<output>.zsync` is written beside the AppImage. Without it, no `.zsync` is written.
 - `dotnetpackager dmg verify --file <file.dmg>` — verify that a `.dmg` has a valid macOS-compatible structure.
 
 ## C# NuGet Libraries

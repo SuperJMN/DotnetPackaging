@@ -1,6 +1,8 @@
+using System.Buffers.Binary;
 using System.Security.Cryptography;
 using CSharpFunctionalExtensions;
 using System.Text;
+using DotnetPackaging.AppImage.Core;
 using FluentAssertions;
 using Serilog.Core;
 using Zafiro.DivineBytes;
@@ -11,6 +13,8 @@ namespace DotnetPackaging.AppImage.Tests;
 public class AppImageOutputTests : IDisposable
 {
     private const string GitHubUpdateInformation = "gh-releases-zsync|SuperJMN|Sample|latest|Sample-*-x86_64.AppImage.zsync";
+    // Inside the runtime's padding, away from its headers and its .upd_info section
+    private const int PackCounterOffset = 0x800;
     private readonly string directory = Directory.CreateTempSubdirectory("appimage-output-").FullName;
     private readonly SyntheticElf runtime = SyntheticElf.Create(64);
 
@@ -31,7 +35,7 @@ public class AppImageOutputTests : IDisposable
     {
         var output = Path.Combine(directory, "Sample-1.0.0-x86_64.AppImage");
 
-        var result = await PackPublishedProject(output, MetadataWith(GitHubUpdateInformation));
+        var result = await PackPublishedProject(output, MetadataWith(GitHubUpdateInformation), RuntimeThatChangesOnEveryPack());
 
         result.Should().Succeed();
         var appImage = await File.ReadAllBytesAsync(output);
@@ -63,13 +67,30 @@ public class AppImageOutputTests : IDisposable
 
     private Task<Result> PackPublishedProject(string output, AppImagePackagerMetadata metadata)
     {
+        return PackPublishedProject(output, metadata, new FakeRuntimeProvider(runtime.Bytes));
+    }
+
+    private Task<Result> PackPublishedProject(string output, AppImagePackagerMetadata metadata, IRuntimeProvider runtimeProvider)
+    {
         var context = ProjectPackagingContext.FromProject(CreateProject(), Logger.None);
         var published = new RootContainer(
             new[] { new Resource("sample-runner", ByteSource.FromBytes(SyntheticElf.Create(64).Bytes)) },
             Enumerable.Empty<INamedContainer>());
 
-        return new AppImagePackager(new BytesRuntimeProvider(runtime.Bytes))
+        return new AppImagePackager(runtimeProvider)
             .PackPublishedProject(published, context.Value, output, metadata, Logger.None);
+    }
+
+    // Packing the AppImage again gives other bytes, so a .zsync made from anything but the file on disk describes another file
+    private FakeRuntimeProvider RuntimeThatChangesOnEveryPack()
+    {
+        var packs = 0;
+        return new FakeRuntimeProvider(() =>
+        {
+            var bytes = runtime.Bytes.ToArray();
+            BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(PackCounterOffset), ++packs);
+            return bytes;
+        });
     }
 
     private string CreateProject()

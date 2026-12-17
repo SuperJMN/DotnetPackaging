@@ -70,15 +70,7 @@ internal class AppImageFactory
         return planResult.Map(plan => (IContainer)plan.ToRootContainer());
     }
 
-    // New: create directly from an AppDir-shaped container (no file synthesis, no icon heuristics)
-    public Task<Result<AppImageContainer>> CreateFromAppDir(
-        IContainer appDir,
-        string? executableRelativePath = null,
-        Architecture? architectureOverride = null)
-    {
-        return CreateFromAppDir(appDir, new AppImageOptions(), executableRelativePath, architectureOverride);
-    }
-
+    // Create directly from an AppDir-shaped container (no file synthesis, no icon heuristics).
     // Only the options that apply to a finished AppDir are used: the update information
     public Task<Result<AppImageContainer>> CreateFromAppDir(
         IContainer appDir,

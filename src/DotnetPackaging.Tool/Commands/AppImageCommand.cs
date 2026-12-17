@@ -47,7 +47,7 @@ public static class AppImageCommand
         var packager = new AppImagePackager();
 
         return packager.Pack(root, metadata, logger)
-            .Bind(source => AppImageOutput.Write(source, outputFile.FullName, updateInformation))
+            .Bind(source => AppImageOutput.Write(source, outputFile.FullName, metadata.AppImageOptions))
             .WriteResult();
     }
 
@@ -133,9 +133,10 @@ public static class AppImageCommand
         var container = new DirectoryContainer(dirInfo);
         var root = container.AsRoot();
 
-        return new AppImageFactory().CreateFromAppDir(root, new AppImageOptions { UpdateInformation = updateInformation }, executableRelativePath)
+        var options = new AppImageOptions { UpdateInformation = updateInformation };
+        return new AppImageFactory().CreateFromAppDir(root, options, executableRelativePath)
             .Bind(x => x.ToByteSource())
-            .Bind(source => AppImageOutput.Write(source, outputFile.FullName, updateInformation))
+            .Bind(source => AppImageOutput.Write(source, outputFile.FullName, options))
             .WriteResult();
     }
 

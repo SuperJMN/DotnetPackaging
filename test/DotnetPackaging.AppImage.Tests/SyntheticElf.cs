@@ -110,12 +110,3 @@ internal sealed class SyntheticElf
         BinaryPrimitives.WriteUInt32LittleEndian(span[20..], (uint)size);
     }
 }
-
-/// <summary>A runtime provider that always gives the same runtime bytes, whatever the architecture.</summary>
-internal sealed class BytesRuntimeProvider(byte[] runtime) : IRuntimeProvider
-{
-    public Task<Result<IRuntime>> Create(Architecture architecture)
-    {
-        return Task.FromResult(Result.Success<IRuntime>(new Runtime(ByteSource.FromBytes(runtime), architecture)));
-    }
-}

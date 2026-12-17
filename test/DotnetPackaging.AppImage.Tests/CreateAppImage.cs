@@ -52,7 +52,7 @@ public class CreateAppImage
         var files = new DirectoryContainer(fileSystem.DirectoryInfo.New("TestFiles/Minimal"));
         var root = files.AsRoot();
 
-        var builder = new AppImageFactory(new FixedRuntimeProvider());
+        var builder = new AppImageFactory(new FakeRuntimeProvider(RuntimeText));
         var appImage = builder
             .Create(root, TestMetadata.Create("com.superjmn.sampleapp", "Sample App", "sampleapp"), TestMetadata.Executable(root), Architecture.X64);
 
@@ -69,13 +69,5 @@ public class CreateAppImage
         var runtime = Encoding.UTF8.GetBytes(RuntimeText);
         appImage.Take(runtime.Length).Should().Equal(runtime);
         appImage.Skip(runtime.Length).Take(SquashFsMagic.Length).Should().Equal(SquashFsMagic);
-    }
-
-    private sealed class FixedRuntimeProvider : IRuntimeProvider
-    {
-        public Task<Result<IRuntime>> Create(Architecture architecture)
-        {
-            return Task.FromResult(Result.Success<IRuntime>(new Runtime(ByteSource.FromString(RuntimeText), architecture)));
-        }
     }
 }

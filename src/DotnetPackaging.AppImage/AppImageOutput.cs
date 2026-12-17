@@ -9,10 +9,10 @@ namespace DotnetPackaging.AppImage;
 /// </summary>
 internal static class AppImageOutput
 {
-    public static Task<Result> Write(IByteSource appImage, string outputPath, Maybe<UpdateInformation> updateInformation)
+    public static Task<Result> Write(IByteSource appImage, string outputPath, AppImageOptions options)
     {
         return appImage.WriteTo(outputPath)
-            .Bind(() => updateInformation.HasValue ? WriteZsync(outputPath) : Task.FromResult(Result.Success()));
+            .Bind(() => options.UpdateInformation.HasValue ? WriteZsync(outputPath) : Task.FromResult(Result.Success()));
     }
 
     // The .zsync describes the file on disk: reading the AppImage source again would pack it again, with new bytes

@@ -167,7 +167,7 @@ Downloads the official AppImageKit runtime for the target architecture automatic
 - Accepted forms (fields cannot contain `|` or control characters):
   - `zsync|<https://example.com/MyApp-x86_64.AppImage.zsync>`
   - `gh-releases-zsync|<owner>|<repo>|<release: latest or a tag>|<zsync file name pattern, e.g. MyApp-*-x86_64.AppImage.zsync>`
-  - `pling-v1-zsync|<product id>|<zsync file name pattern>`
+  - `pling-v1-zsync|<product id>|<AppImage file name pattern, e.g. MyApp-*-stable-x86_64.AppImage>` — Pling makes the `.zsync` of every uploaded file itself, so upload only the AppImage there, not the generated `.zsync`.
 - Without `--update-information` the AppImage is the same as before and no `.zsync` file is written.
 
 ```bash

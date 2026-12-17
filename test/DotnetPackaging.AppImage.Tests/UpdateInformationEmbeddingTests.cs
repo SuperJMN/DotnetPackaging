@@ -79,7 +79,7 @@ public class UpdateInformationEmbeddingTests
 
     private static Task<Result<IByteSource>> Pack(byte[] runtime, AppImagePackagerMetadata metadata)
     {
-        return new AppImagePackager(new BytesRuntimeProvider(runtime)).Pack(ApplicationRoot(), metadata);
+        return new AppImagePackager(new FakeRuntimeProvider(runtime)).Pack(ApplicationRoot(), metadata);
     }
 
     // An application whose only file is an x86_64 ELF executable

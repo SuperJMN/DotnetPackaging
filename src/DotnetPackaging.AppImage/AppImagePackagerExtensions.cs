@@ -56,7 +56,7 @@ public static class AppImagePackagerExtensions
     {
         var options = metadata ?? new AppImagePackagerMetadata();
         var source = packager.FromPublishedProject(publishedProject, context, options, logger);
-        return AppImageOutput.Write(source, outputPath, options.AppImageOptions.UpdateInformation);
+        return AppImageOutput.Write(source, outputPath, options.AppImageOptions);
     }
 
     public static Task<Result> PackProject(
@@ -76,7 +76,7 @@ public static class AppImagePackagerExtensions
         configure?.Invoke(metadata);
 
         var source = packager.PublishAndPack(projectPath, metadata, publishConfigure, logger);
-        return AppImageOutput.Write(source, outputPath, metadata.AppImageOptions.UpdateInformation);
+        return AppImageOutput.Write(source, outputPath, metadata.AppImageOptions);
     }
 
     private static IByteSource PublishAndPack(
