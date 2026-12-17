@@ -30,8 +30,8 @@ public static class DesktopEntryGenerator
                 Maybe.From("Type=Application"),
                 Maybe.From($"Name={Escape(metadata.Name)}"),
                 metadata.Comment.Or(metadata.Summary).Or(metadata.Description).Map(comment => $"Comment={Escape(comment)}"),
-                iconName.Map(name => $"Icon={name}"),
-                Maybe.From($"Exec=\"{executablePath}\""),
+                iconName.Map(name => $"Icon={Escape(name)}"),
+                Maybe.From($"Exec={EscapeExec(executablePath)}"),
                 Maybe.From($"Terminal={metadata.IsTerminal.ToString().ToLowerInvariant()}"),
                 Maybe.From($"Categories={List(Categories(metadata, logger))}"),
                 metadata.Keywords.Map(keywords => $"Keywords={List(keywords)}"),
@@ -63,13 +63,60 @@ public static class DesktopEntryGenerator
         return string.Concat(items.Select(item => Escape(item).Replace(";", "\\;", StringComparison.Ordinal) + ";"));
     }
 
-    // The escape sequences of string values; a raw line break would end the entry
+    // Exec arguments are quoted in double quotes (", `, $, \ backslash-escaped) with literal % as %%,
+    // then escaped at the string-value level because parsers unescape string values before unquoting Exec.
+    private static string EscapeExec(string executablePath)
+    {
+        var quoted = executablePath
+            .Replace("\\", "\\\\", StringComparison.Ordinal)
+            .Replace("\"", "\\\"", StringComparison.Ordinal)
+            .Replace("$", "\\$", StringComparison.Ordinal)
+            .Replace("`", "\\`", StringComparison.Ordinal)
+            .Replace("%", "%%", StringComparison.Ordinal);
+
+        return Escape($"\"{quoted}\"");
+    }
+
+    // The escape sequences of string values: leading spaces become \s so parsers keep them,
+    // and backslashes and control characters are escaped so raw line breaks do not end the entry.
     private static string Escape(string value)
     {
-        return value
-            .Replace("\\", "\\\\", StringComparison.Ordinal)
-            .Replace("\n", "\\n", StringComparison.Ordinal)
-            .Replace("\t", "\\t", StringComparison.Ordinal)
-            .Replace("\r", "\\r", StringComparison.Ordinal);
+        var builder = new StringBuilder(value.Length);
+        var leadingWhitespace = true;
+
+        foreach (var character in value)
+        {
+            if (leadingWhitespace && character == ' ')
+            {
+                builder.Append("\\s");
+                continue;
+            }
+
+            if (character != '\t')
+            {
+                leadingWhitespace = false;
+            }
+
+            switch (character)
+            {
+                case '\\':
+                    builder.Append("\\\\");
+                    break;
+                case '\n':
+                    builder.Append("\\n");
+                    break;
+                case '\t':
+                    builder.Append("\\t");
+                    break;
+                case '\r':
+                    builder.Append("\\r");
+                    break;
+                default:
+                    builder.Append(character);
+                    break;
+            }
+        }
+
+        return builder.ToString();
     }
 }

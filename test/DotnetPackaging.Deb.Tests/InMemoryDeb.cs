@@ -1,12 +1,17 @@
 using CSharpFunctionalExtensions;
 using DotnetPackaging;
+using Serilog;
 using Zafiro.DivineBytes;
 
 namespace DotnetPackaging.Deb.Tests;
 
 internal static class InMemoryDeb
 {
-    public static async Task<IReadOnlyList<ArEntry>> Pack(FromDirectoryOptions options, bool withIcon = false, string executableName = "sample-app")
+    public static async Task<IReadOnlyList<ArEntry>> Pack(
+        FromDirectoryOptions options,
+        bool withIcon = false,
+        string executableName = "sample-app",
+        ILogger? logger = null)
     {
         var files = new Dictionary<string, IByteSource>
         {
@@ -20,7 +25,7 @@ internal static class InMemoryDeb
         var root = files.ToRootContainer();
         root.IsSuccess.Should().BeTrue(root.IsFailure ? root.Error : string.Empty);
 
-        var package = await new DebPackager().Pack(root.Value, options);
+        var package = await new DebPackager().Pack(root.Value, options, logger);
 
         package.IsSuccess.Should().BeTrue(package.IsFailure ? package.Error : string.Empty);
         return ArArchiveReader.Read((await package.Value.ReadAll()).Value);

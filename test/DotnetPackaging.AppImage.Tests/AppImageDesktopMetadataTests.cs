@@ -28,7 +28,7 @@ public class AppImageDesktopMetadataTests
             containerName: Maybe<string>.None);
 
         metadata.Name.Should().Be("TestApp");
-        metadata.Package.Should().Be("testapp");
+        metadata.Package.Should().Be("test-app");
         metadata.StartupWmClass.GetValueOrDefault().Should().Be("TestApp.Desktop");
     }
 
@@ -47,7 +47,7 @@ public class AppImageDesktopMetadataTests
             containerName: Maybe<string>.None);
 
         metadata.Name.Should().Be("TestApp");
-        metadata.Package.Should().Be("testapp");
+        metadata.Package.Should().Be("test-app");
         metadata.StartupWmClass.GetValueOrDefault().Should().Be("TestApp.Desktop");
     }
 
