@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Text;
 using System.Text.RegularExpressions;
 using System.Reactive.Linq;
 using Zafiro.CSharpFunctionalExtensions;
@@ -9,6 +11,7 @@ namespace DotnetPackaging;
 public static class BuildUtils
 {
     public const string DefaultMaintainer = "Unknown Maintainer <unknown@example.com>";
+    private const string DefaultPackageName = "app";
 
     public static async Task<PackageMetadata> CreateMetadata(
         FromDirectoryOptions setup,
@@ -20,7 +23,7 @@ public static class BuildUtils
         ILogger? logger = null)
     {
         var log = logger ?? Log.Logger;
-        var package = ComputePackageName(setup, exec);
+        var package = ComputePackageName(setup, exec, log);
         // The icon files under the hicolor theme and the desktop entry's Icon= share this name
         var iconName = package.ToLowerInvariant();
         var iconPlan = IconDiscovery.Discover(container, iconName);
@@ -201,11 +204,54 @@ public static class BuildUtils
         return resource.Path == DivinePath.Empty ? resource.Name : resource.FullPath().ToString();
     }
 
-    private static string ComputePackageName(FromDirectoryOptions setup, INamedByteSourceWithPath exec)
+    private static string ComputePackageName(FromDirectoryOptions setup, INamedByteSourceWithPath exec, ILogger log)
     {
-        var fallback = DesktopHostNames.StripSuffix(exec.Name);
-        var requested = setup.Package.Or(setup.Name).GetValueOrDefault(fallback);
-        return SanitizePackageName(requested);
+        return setup.Package
+            .Map(SanitizeExplicitPackageName)
+            .GetValueOrDefault(() => DeriveDefaultPackageNameOrFallback(
+                setup.Name.GetValueOrDefault(DesktopHostNames.StripSuffix(exec.Name)),
+                log));
+    }
+
+    private static string DeriveDefaultPackageNameOrFallback(string source, ILogger log)
+    {
+        return DeriveDefaultPackageName(source)
+            .TapNoValue(() => log.Warning(
+                "Could not derive a package name from '{Source}': falling back to '{FallbackPackage}'. Set an explicit package name (WithPackage) to override it",
+                source,
+                DefaultPackageName))
+            .GetValueOrDefault(DefaultPackageName);
+    }
+
+    private static Maybe<string> DeriveDefaultPackageName(string value)
+    {
+        var withoutDiacritics = RemoveDiacritics(value);
+        var split = SplitCamelCase(withoutDiacritics).ToLowerInvariant();
+        var normalized = Regex.Replace(split, @"[^a-z0-9+]+", "-", RegexOptions.CultureInvariant);
+        var trimmed = normalized.TrimStart('-', '+').TrimEnd('-');
+        return string.IsNullOrEmpty(trimmed) ? Maybe<string>.None : Maybe.From(trimmed);
+    }
+
+    private static string RemoveDiacritics(string value)
+    {
+        var normalized = value.Normalize(NormalizationForm.FormD);
+        var builder = new StringBuilder(normalized.Length);
+        Span<char> buffer = stackalloc char[2];
+        foreach (var rune in normalized.EnumerateRunes())
+        {
+            var category = Rune.GetUnicodeCategory(rune);
+            if (category is not (UnicodeCategory.NonSpacingMark or UnicodeCategory.SpacingCombiningMark or UnicodeCategory.EnclosingMark))
+            {
+                builder.Append(buffer[..rune.EncodeToUtf16(buffer)]);
+            }
+        }
+
+        return builder.ToString();
+    }
+
+    private static string SplitCamelCase(string value)
+    {
+        return Regex.Replace(value, @"(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])", "-", RegexOptions.CultureInvariant);
     }
 
     private static Maybe<string> ResolveStartupWmClass(FromDirectoryOptions setup, INamedByteSource exec, bool isTerminal)
@@ -218,14 +264,14 @@ public static class BuildUtils
         return isTerminal ? Maybe<string>.None : Maybe.From(exec.Name);
     }
 
-    private static string SanitizePackageName(string value)
+    private static string SanitizeExplicitPackageName(string value)
     {
         var lowered = value.Trim().ToLowerInvariant();
         var replaced = Regex.Replace(lowered, @"[_\s]+", "-");
         var cleaned = Regex.Replace(replaced, @"[^a-z0-9.+-]", string.Empty);
         if (string.IsNullOrWhiteSpace(cleaned))
         {
-            cleaned = "app";
+            cleaned = DefaultPackageName;
         }
 
         return cleaned;
