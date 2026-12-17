@@ -63,4 +63,22 @@ public class DebDesktopEntryTests
         Encoding.UTF8.GetString(data.Single(entry => entry.Name == "usr/share/applications/com.sample-app.desktop").Data)
             .Split('\n').Should().Contain("Comment=First line\\nSecond line with a back\\\\slash");
     }
+
+    [Fact]
+    public async Task Desktop_entry_escapes_leading_spaces_and_special_characters_in_executable_path()
+    {
+        var options = new FromDirectoryOptions()
+            .WithName(" Leading App")
+            .WithPackage("sample-app");
+
+        var data = InMemoryDeb.Tar(
+            await InMemoryDeb.Pack(options, executableName: "my app\"$`%f"),
+            "data.tar");
+
+        var lines = Encoding.UTF8.GetString(data.Single(entry => entry.Name == "usr/share/applications/com.sample-app.desktop").Data)
+            .Split('\n');
+
+        lines.Should().Contain("Name=\\sLeading App");
+        lines.Should().Contain("Exec=\"/opt/sample-app/my app\\\\\"\\\\$\\\\`%%f\"");
+    }
 }
