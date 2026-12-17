@@ -39,7 +39,7 @@ internal class FromContainer
         logger.Information("Architecture resolved to {Arch}", architecture);
 
         var metadata = await BuildUtils.CreateMetadata(setup, root, architecture, executable, setup.IsTerminal.GetValueOrDefault(false), containerName, logger);
-        var plan = RpmLayoutBuilder.Build(root, metadata, executable);
+        var plan = RpmLayoutBuilder.Build(root, metadata, executable, logger);
 
         return await RpmPackager.CreatePackage(metadata, plan);
     }

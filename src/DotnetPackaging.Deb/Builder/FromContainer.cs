@@ -38,7 +38,7 @@ internal class FromContainer
         var architecture = architectureResult.Value;
         logger.Information("Architecture resolved to {Arch}", architecture);
         var metadata = await BuildUtils.CreateMetadata(setup, root, architecture, executable, setup.IsTerminal.GetValueOrDefault(false), containerName, logger);
-        var entries = TarEntryBuilder.From(root, metadata, executable).ToArray();
+        var entries = TarEntryBuilder.From(root, metadata, executable, logger).ToArray();
 
         return Result.Success(new Archives.Deb.DebFile(metadata, entries));
     }

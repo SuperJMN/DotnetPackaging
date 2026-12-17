@@ -251,15 +251,34 @@ public class AppImageEndToEndTests
     }
 
     [Fact]
-    public async Task Pack_keeps_the_supplied_categories()
+    public async Task Pack_writes_the_desktop_entry_in_utf8_with_the_appimage_version()
     {
-        var root = Helpers.CreateApplicationRoot();
         var metadata = new AppImagePackagerMetadata();
-        metadata.PackageOptions.WithCategories(new Categories(MainCategory.Office, AdditionalCategory.Finance));
+        metadata.PackageOptions
+            .WithName("Calculadora Científica")
+            .WithPackage("calculadora")
+            .WithId("io.github.example.calculadora")
+            .WithVersion("1.2.3")
+            .WithComment("Cálculo rápido")
+            .WithCategories(new Categories(MainCategory.Office, AdditionalCategory.Finance))
+            .WithKeywords(["cálculo", "math"])
+            .WithVendor("Ñandú Labs");
 
-        var files = await PackAndReadFiles(root, metadata);
+        var files = await PackAndReadFiles(Helpers.CreateApplicationRoot(), metadata);
 
-        Encoding.UTF8.GetString(files["/com.sampleapp.desktop"]!).Should().Contain("Categories=Office;Finance;\n");
+        files["/io.github.example.calculadora.desktop"].Should().Equal(Encoding.UTF8.GetBytes(
+            "[Desktop Entry]\n"
+            + "Type=Application\n"
+            + "Name=Calculadora Científica\n"
+            + "Comment=Cálculo rápido\n"
+            + "Icon=calculadora\n"
+            + "Exec=\"/usr/bin/SampleApp\"\n"
+            + "Terminal=false\n"
+            + "Categories=Office;Finance;\n"
+            + "Keywords=cálculo;math;\n"
+            + "StartupWMClass=SampleApp\n"
+            + "X-Developer-Name=Ñandú Labs\n"
+            + "X-AppImage-Version=1.2.3\n"));
     }
 
     [Fact]

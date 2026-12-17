@@ -1,0 +1,47 @@
+using CSharpFunctionalExtensions;
+using DotnetPackaging;
+using Zafiro.DivineBytes;
+
+namespace DotnetPackaging.Deb.Tests;
+
+internal static class InMemoryDeb
+{
+    public static async Task<IReadOnlyList<ArEntry>> Pack(FromDirectoryOptions options, bool withIcon = false)
+    {
+        var files = new Dictionary<string, IByteSource>
+        {
+            ["sample-app"] = ByteSource.FromBytes(CreateElfStub()),
+        };
+        if (withIcon)
+        {
+            files["icon.svg"] = ByteSource.FromString("<svg xmlns=\"http://www.w3.org/2000/svg\"/>");
+        }
+
+        var root = files.ToRootContainer();
+        root.IsSuccess.Should().BeTrue(root.IsFailure ? root.Error : string.Empty);
+
+        var package = await new DebPackager().Pack(root.Value, options);
+
+        package.IsSuccess.Should().BeTrue(package.IsFailure ? package.Error : string.Empty);
+        return ArArchiveReader.Read((await package.Value.ReadAll()).Value);
+    }
+
+    public static IReadOnlyList<TarEntryInfo> Tar(IReadOnlyList<ArEntry> deb, string member)
+    {
+        return TarArchiveReader.ReadEntries(deb.Single(entry => entry.Name == member).Data);
+    }
+
+    private static byte[] CreateElfStub()
+    {
+        var bytes = new byte[64];
+        bytes[0] = 0x7F;
+        bytes[1] = (byte)'E';
+        bytes[2] = (byte)'L';
+        bytes[3] = (byte)'F';
+        bytes[4] = 2; // 64-bit
+        bytes[5] = 1; // Little endian
+        BitConverter.GetBytes((ushort)2).CopyTo(bytes, 16); // ET_EXEC
+        BitConverter.GetBytes((ushort)0x3E).CopyTo(bytes, 18); // x86_64
+        return bytes;
+    }
+}

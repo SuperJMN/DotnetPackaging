@@ -30,7 +30,7 @@ public sealed class ArchPackager
                     setup.IsTerminal.GetValueOrDefault(false),
                     Maybe<string>.None,
                     log);
-                var layout = ArchLayoutBuilder.Build(container, packageMetadata, tuple.exec);
+                var layout = ArchLayoutBuilder.Build(container, packageMetadata, tuple.exec, log);
                 return Result.Success<IByteSource>(
                     ArchArchiveWriter.Build(packageMetadata, layout));
             });

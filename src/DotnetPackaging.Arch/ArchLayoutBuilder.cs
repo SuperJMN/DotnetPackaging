@@ -1,4 +1,5 @@
 using System.Text;
+using Serilog;
 using Zafiro.DivineBytes;
 using DivinePath = Zafiro.DivineBytes.Path;
 
@@ -9,7 +10,8 @@ internal static class ArchLayoutBuilder
     public static ArchLayout Build(
         IContainer container,
         PackageMetadata metadata,
-        INamedByteSourceWithPath executable)
+        INamedByteSourceWithPath executable,
+        ILogger logger)
     {
         var package = metadata.Package.ToLowerInvariant();
         var appDir = $"opt/{package}";
@@ -26,9 +28,10 @@ internal static class ArchLayoutBuilder
 
         if (!metadata.Service.HasValue)
         {
-            entries.Add(TextEntry(
+            entries.Add(new ArchEntry(
                 $"usr/share/applications/{metadata.DesktopFileName}",
-                TextTemplates.DesktopFileContents(executablePath, metadata)));
+                0b110_100_100,
+                DesktopEntryGenerator.Generate(metadata, executablePath, metadata.InstalledIconName, logger)));
             entries.Add(TextEntry(
                 $"usr/share/metainfo/{metadata.MetainfoFileName}",
                 TextTemplates.AppStream(metadata)));

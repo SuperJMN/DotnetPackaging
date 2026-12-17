@@ -1,5 +1,6 @@
 ﻿using System.Text;
 using DotnetPackaging.Deb.Archives.Tar;
+using Serilog;
 using Zafiro.DivineBytes;
 using DivinePath = Zafiro.DivineBytes.Path;
 
@@ -7,29 +8,28 @@ namespace DotnetPackaging.Deb.Builder;
 
 internal static class TarEntryBuilder
 {
-    public static IEnumerable<TarEntry> From(IContainer container, PackageMetadata metadata, INamedByteSourceWithPath executable)
+    public static IEnumerable<TarEntry> From(IContainer container, PackageMetadata metadata, INamedByteSourceWithPath executable, ILogger logger)
     {
         var appDir = $"/opt/{metadata.Package}";
         var executableRelativePath = executable.Path == DivinePath.Empty ? executable.Name : executable.FullPath().ToString();
         var execAbsolutePath = $"{appDir}/{executableRelativePath}".Replace("\\", "/", StringComparison.Ordinal);
-        var tarEntriesFromImplicitFiles = ImplicitFileEntries(metadata, execAbsolutePath);
+        var tarEntriesFromImplicitFiles = ImplicitFileEntries(metadata, execAbsolutePath, logger);
         var tarEntriesFromFiles = TarEntriesFromFiles(container, metadata, executable);
         var allFiles = tarEntriesFromFiles.Concat(tarEntriesFromImplicitFiles).ToList();
         var directoryEntries = CreateDirectoryEntries(allFiles);
         return directoryEntries.Concat(allFiles);
     }
 
-    private static IEnumerable<FileTarEntry> ImplicitFileEntries(PackageMetadata metadata, string executablePath)
+    private static IEnumerable<FileTarEntry> ImplicitFileEntries(PackageMetadata metadata, string executablePath, ILogger logger)
     {
         var isService = metadata.Service.HasValue;
         var entries = new List<FileTarEntry>();
 
         if (!isService)
         {
-            var desktopContents = TextTemplates.DesktopFileContents(executablePath, metadata);
             entries.Add(new FileTarEntry(
                 $"./usr/share/applications/{metadata.DesktopFileName}",
-                AsciiByteSource(desktopContents),
+                DesktopEntryGenerator.Generate(metadata, executablePath, metadata.InstalledIconName, logger),
                 Misc.RegularFileProperties()));
         }
 

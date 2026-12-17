@@ -13,8 +13,6 @@ namespace DotnetPackaging.AppImage;
 
 internal class AppImageFactory
 {
-    private static readonly IEnumerable<string> DefaultCategories = ["Utility"];
-
     private readonly IRuntimeProvider runtimeProvider;
 
     public AppImageFactory(IRuntimeProvider? runtimeProvider = null)
@@ -113,22 +111,14 @@ internal class AppImageFactory
 
         WarnIfNotReverseDns(packageMetadata.ComponentId, logger);
 
-        var desktopFile = new DesktopFile
-        {
-            Name = packageMetadata.Name,
-            Exec = execTargetPath,
-            IsTerminal = packageMetadata.IsTerminal,
-            StartupWmClass = packageMetadata.StartupWmClass,
-            // Icon= must name the icon placed at the AppDir root, including when the icon name is overridden
-            Icon = Maybe.From(iconName),
-            Comment = packageMetadata.Comment.Or(packageMetadata.Description).Or(packageMetadata.Summary),
-            Categories = ResolveCategories(packageMetadata, logger),
-            Keywords = packageMetadata.Keywords,
-            Version = packageMetadata.Version
-        };
-
         var appRunContent = Utf8ByteSource($"#!/bin/bash\nexec \"$APPDIR{execTargetPath}\" \"$@\"");
-        var desktopContent = Utf8ByteSource(MetadataGenerator.DesktopFileContents(desktopFile));
+        // Icon= must name the icon placed at the AppDir root, including when the icon name is overridden
+        var desktopContent = DesktopEntryGenerator.Generate(
+            packageMetadata,
+            execTargetPath,
+            Maybe.From(iconName),
+            logger,
+            ("X-AppImage-Version", packageMetadata.Version));
         var metainfoContent = Utf8ByteSource(TextTemplates.AppStream(packageMetadata));
 
         var namedByteSourceWithPaths = applicationRoot.ResourcesWithPathsRecursive().ToList();
@@ -197,18 +187,6 @@ internal class AppImageFactory
                 root));
 
         return Task.FromResult(planResult);
-    }
-
-    // AppImage catalogs require exactly one Categories key; Utility is the most neutral main category
-    private static Maybe<IEnumerable<string>> ResolveCategories(PackageMetadata packageMetadata, ILogger logger)
-    {
-        packageMetadata.Categories.ExecuteNoValue(() => logger.Warning(
-            "No categories supplied for the AppImage '{AppName}': the desktop entry declares Categories=Utility. Provide a main category to place the application correctly in application menus",
-            packageMetadata.Name));
-
-        return Maybe.From(packageMetadata.Categories
-            .Map(categories => categories.AdditionalCategories.Select(category => category.ToString()).Prepend(categories.Main.ToString()))
-            .GetValueOrDefault(DefaultCategories));
     }
 
     // AppStream requires desktop application ids in reverse-DNS form (at least three segments, lowercase domain)

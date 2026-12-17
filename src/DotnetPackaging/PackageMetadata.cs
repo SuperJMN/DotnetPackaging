@@ -66,6 +66,11 @@ public record PackageMetadata
     public string DesktopFileName => $"{ComponentId}.desktop";
     public string MetainfoFileName => $"{ComponentId}.metainfo.xml";
 
+    /// <summary>
+    /// Name of the icon that the package installs under the hicolor theme, when it ships icon files.
+    /// </summary>
+    public Maybe<string> InstalledIconName => IconFiles.Any() ? Maybe.From(Package.ToLowerInvariant()) : Maybe<string>.None;
+
     public Maybe<string> Section { get; init; } = Maybe<string>.None;
     public Maybe<string> Priority { get; init; } = Maybe<string>.None;
     public Maybe<string> Maintainer { get; init; } = Maybe<string>.None;
