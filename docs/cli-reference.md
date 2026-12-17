@@ -158,6 +158,27 @@ Subcommands:
 
 Downloads the official AppImageKit runtime for the target architecture automatically (no `linuxdeploy` or `appimagetool` required).
 
+#### Update information and `.zsync`
+
+`from-project`, `from-directory` and `from-appdir` accept `--update-information "<string>"`, so tools such as AppImageUpdate can update the AppImage in place:
+
+- The string is embedded in the runtime's `.upd_info` section, and `./MyApp.AppImage --appimage-updateinformation` prints it.
+- A `<output>.zsync` file is written beside the AppImage (for example `MyApp-1.0.0-x86_64.AppImage.zsync`). Its `Filename` and `URL` are the AppImage's file name, so publish both files side by side. The file is generated in pure .NET, in the same format as `zsyncmake` 0.6.2.
+- Accepted forms (fields cannot contain `|` or control characters):
+  - `zsync|<https://example.com/MyApp-x86_64.AppImage.zsync>`
+  - `gh-releases-zsync|<owner>|<repo>|<release: latest or a tag>|<zsync file name pattern, e.g. MyApp-*-x86_64.AppImage.zsync>`
+  - `pling-v1-zsync|<product id>|<zsync file name pattern>`
+- Without `--update-information` the AppImage is the same as before and no `.zsync` file is written.
+
+```bash
+dotnetpackager appimage from-project \
+  --project ./src/MyApp/MyApp.csproj \
+  --arch x64 \
+  --output ./artifacts/MyApp-1.0.0-x86_64.AppImage \
+  --update-information "gh-releases-zsync|me|myapp|latest|MyApp-*-x86_64.AppImage.zsync"
+# writes MyApp-1.0.0-x86_64.AppImage and MyApp-1.0.0-x86_64.AppImage.zsync
+```
+
 ```bash
 dotnetpackager appimage from-project \
   --project ./src/MyApp/MyApp.csproj \

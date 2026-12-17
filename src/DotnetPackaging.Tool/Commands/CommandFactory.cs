@@ -17,6 +17,28 @@ public static class CommandFactory
         Action<Options, ParseResult>? optionsPostProcessor = null,
         params string[] aliases)
     {
+        return CreateCommand(
+            commandName,
+            friendlyName,
+            extension,
+            (directory, output, options, _, logger) => handler(directory, output, options, logger),
+            description,
+            defaultLayoutOption,
+            optionsPostProcessor,
+            aliases);
+    }
+
+    // For formats whose own options are read from the parse result by the handler
+    public static CommandSet CreateCommand(
+        string commandName,
+        string friendlyName,
+        string extension,
+        Func<DirectoryInfo, FileInfo, Options, ParseResult, ILogger, Task> handler,
+        string? description = null,
+        Option<bool>? defaultLayoutOption = null,
+        Action<Options, ParseResult>? optionsPostProcessor = null,
+        params string[] aliases)
+    {
         var defaultDescription = description ??
                                  $"Create a {friendlyName} from a directory with the published application contents. Everything is inferred. For .NET apps this is usually the 'publish' directory.";
 
@@ -59,7 +81,7 @@ public static class CommandFactory
             var output = parseResult.GetValue(baseOutput)!;
             var opts = baseBinder.Bind(parseResult);
             optionsPostProcessor?.Invoke(opts, parseResult);
-            await ExecutionWrapper.ExecuteWithLogging(commandName, output.FullName, logger => handler(directory, output, opts, logger));
+            await ExecutionWrapper.ExecuteWithLogging(commandName, output.FullName, logger => handler(directory, output, opts, parseResult, logger));
         });
 
         // --- from-directory subcommand (canonical path) ---
@@ -92,7 +114,7 @@ public static class CommandFactory
             var output = parseResult.GetValue(fdOutput)!;
             var opts = fdBinder.Bind(parseResult);
             optionsPostProcessor?.Invoke(opts, parseResult);
-            await ExecutionWrapper.ExecuteWithLogging(commandName, output.FullName, logger => handler(directory, output, opts, logger));
+            await ExecutionWrapper.ExecuteWithLogging(commandName, output.FullName, logger => handler(directory, output, opts, parseResult, logger));
         });
 
         rootCommand.Add(fromDirectoryCommand);

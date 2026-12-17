@@ -22,20 +22,7 @@ public static class AppImagePackagerExtensions
         var metadata = new AppImagePackagerMetadata();
         configure?.Invoke(metadata);
 
-        var publishRequest = new ProjectPublishRequest(projectPath);
-        publishConfigure?.Invoke(publishRequest);
-
-        var log = logger ?? Log.Logger;
-        var publisher = new DotnetPublisher(Maybe<ILogger>.From(logger));
-        var context = ProjectPackagingContext.FromProject(projectPath, log);
-        if (context.IsFailure)
-        {
-            return ByteSource.Failed(context.Error);
-        }
-
-        return ByteSource.Using(
-            _ => publisher.Publish(publishRequest),
-            container => packager.FromPublishedProject(container, context.Value, metadata, log));
+        return packager.PublishAndPack(projectPath, metadata, publishConfigure, logger);
     }
 
     public static IByteSource FromPublishedProject(
@@ -54,7 +41,7 @@ public static class AppImagePackagerExtensions
         var resolvedOptions = context.ResolveFromDirectoryOptions(source.PackageOptions);
         var resolvedMetadata = new AppImagePackagerMetadata();
         resolvedMetadata.PackageOptions.ApplyOverrides(resolvedOptions);
-        resolvedMetadata.AppImageOptions.IconNameOverride = source.AppImageOptions.IconNameOverride;
+        source.AppImageOptions.CopyTo(resolvedMetadata.AppImageOptions);
         var preparedProject = context.EnrichPublishedProjectWithProjectAssets(publishedProject);
         return ByteSource.Defer(_ => packager.Pack(preparedProject, resolvedMetadata, log));
     }
@@ -67,8 +54,9 @@ public static class AppImagePackagerExtensions
         AppImagePackagerMetadata? metadata = null,
         ILogger? logger = null)
     {
-        var source = packager.FromPublishedProject(publishedProject, context, metadata, logger);
-        return source.WriteTo(outputPath);
+        var options = metadata ?? new AppImagePackagerMetadata();
+        var source = packager.FromPublishedProject(publishedProject, context, options, logger);
+        return AppImageOutput.Write(source, outputPath, options.AppImageOptions.UpdateInformation);
     }
 
     public static Task<Result> PackProject(
@@ -79,7 +67,38 @@ public static class AppImagePackagerExtensions
         Action<ProjectPublishRequest>? publishConfigure = null,
         ILogger? logger = null)
     {
-        var source = packager.FromProject(projectPath, configure, publishConfigure, logger);
-        return source.WriteTo(outputPath);
+        if (packager == null)
+        {
+            throw new ArgumentNullException(nameof(packager));
+        }
+
+        var metadata = new AppImagePackagerMetadata();
+        configure?.Invoke(metadata);
+
+        var source = packager.PublishAndPack(projectPath, metadata, publishConfigure, logger);
+        return AppImageOutput.Write(source, outputPath, metadata.AppImageOptions.UpdateInformation);
+    }
+
+    private static IByteSource PublishAndPack(
+        this AppImagePackager packager,
+        string projectPath,
+        AppImagePackagerMetadata metadata,
+        Action<ProjectPublishRequest>? publishConfigure,
+        ILogger? logger)
+    {
+        var publishRequest = new ProjectPublishRequest(projectPath);
+        publishConfigure?.Invoke(publishRequest);
+
+        var log = logger ?? Log.Logger;
+        var publisher = new DotnetPublisher(Maybe<ILogger>.From(logger));
+        var context = ProjectPackagingContext.FromProject(projectPath, log);
+        if (context.IsFailure)
+        {
+            return ByteSource.Failed(context.Error);
+        }
+
+        return ByteSource.Using(
+            _ => publisher.Publish(publishRequest),
+            container => packager.FromPublishedProject(container, context.Value, metadata, log));
     }
 }

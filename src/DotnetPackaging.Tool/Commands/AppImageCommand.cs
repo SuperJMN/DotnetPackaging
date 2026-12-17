@@ -1,4 +1,5 @@
 using System.CommandLine;
+using System.CommandLine.Parsing;
 using CSharpFunctionalExtensions;
 using DotnetPackaging.AppImage;
 using DotnetPackaging.AppImage.Core;
@@ -15,22 +16,25 @@ public static class AppImageCommand
 
     public static Command GetCommand()
     {
+        var updateInformation = CreateUpdateInformationOption();
         var commands = CommandFactory.CreateCommand(
             "appimage",
             "AppImage package",
             ".AppImage",
-            CreateAppImage,
+            (directory, output, options, parseResult, logger) => CreateAppImage(directory, output, options, Maybe.From(parseResult.GetValue(updateInformation)), logger),
             "Create a portable AppImage (.AppImage) from a published directory. Use subcommands for AppDir workflows.",
             null,
             null,
             "pack-appimage");
+        commands.Root.Add(updateInformation);
+        commands.FromDirectory.Add(updateInformation);
 
         AddAppImageSubcommands(commands.Root);
         AddFromProjectSubcommand(commands.Root);
         return commands.Root;
     }
 
-    private static Task CreateAppImage(DirectoryInfo inputDir, FileInfo outputFile, Options options, ILogger logger)
+    private static Task CreateAppImage(DirectoryInfo inputDir, FileInfo outputFile, Options options, Maybe<UpdateInformation> updateInformation, ILogger logger)
     {
         logger.Debug("Packaging AppImage from {Directory}", inputDir.FullName);
         var dirInfo = FileSystem.DirectoryInfo.New(inputDir.FullName);
@@ -39,10 +43,11 @@ public static class AppImageCommand
 
         var metadata = new AppImagePackagerMetadata();
         metadata.PackageOptions.From(options);
+        metadata.AppImageOptions.UpdateInformation = updateInformation;
         var packager = new AppImagePackager();
 
         return packager.Pack(root, metadata, logger)
-            .Bind(source => source.WriteTo(outputFile.FullName))
+            .Bind(source => AppImageOutput.Write(source, outputFile.FullName, updateInformation))
             .WriteResult();
     }
 
@@ -70,11 +75,13 @@ public static class AppImageCommand
         var appDirPath = new Option<DirectoryInfo>("--directory") { Description = "The AppDir directory to package", Required = true };
         var outputFile = new Option<FileInfo>("--output") { Description = "Output .AppImage file", Required = true };
         var execRel = new Option<string>("--executable-relative-path") { Description = "Executable inside the AppDir (relative), e.g., usr/bin/MyApp", Required = false };
+        var fromAppDirUpdateInformation = CreateUpdateInformationOption();
         var fromAppDirMetadata = new MetadataOptionSet();
         var fromAppDirCmd = new Command("from-appdir") { Description = "Creates an AppImage from an existing AppDir directory." };
         fromAppDirCmd.Add(appDirPath);
         fromAppDirCmd.Add(outputFile);
         fromAppDirCmd.Add(execRel);
+        fromAppDirCmd.Add(fromAppDirUpdateInformation);
         // Accepted for compatibility: the AppDir already contains its desktop entry and AppStream metadata
         fromAppDirMetadata.AddTo(fromAppDirCmd);
         fromAppDirCmd.SetAction(async parseResult =>
@@ -82,7 +89,8 @@ public static class AppImageCommand
             var directory = parseResult.GetValue(appDirPath)!;
             var output = parseResult.GetValue(outputFile)!;
             var relativeExec = parseResult.GetValue(execRel);
-            await ExecutionWrapper.ExecuteWithLogging("appimage-from-appdir", output.FullName, logger => CreateAppImageFromAppDir(directory, output, relativeExec, logger));
+            var updateInformation = Maybe.From(parseResult.GetValue(fromAppDirUpdateInformation));
+            await ExecutionWrapper.ExecuteWithLogging("appimage-from-appdir", output.FullName, logger => CreateAppImageFromAppDir(directory, output, relativeExec, updateInformation, logger));
         });
 
         appImageCommand.Add(appDirCmd);
@@ -118,16 +126,16 @@ public static class AppImageCommand
             .WriteResult();
     }
 
-    private static Task CreateAppImageFromAppDir(DirectoryInfo appDir, FileInfo outputFile, string? executableRelativePath, ILogger logger)
+    private static Task CreateAppImageFromAppDir(DirectoryInfo appDir, FileInfo outputFile, string? executableRelativePath, Maybe<UpdateInformation> updateInformation, ILogger logger)
     {
         logger.Debug("Packaging AppImage from AppDir {Directory}", appDir.FullName);
         var dirInfo = FileSystem.DirectoryInfo.New(appDir.FullName);
         var container = new DirectoryContainer(dirInfo);
         var root = container.AsRoot();
 
-        return new AppImageFactory().CreateFromAppDir(root, executableRelativePath)
+        return new AppImageFactory().CreateFromAppDir(root, new AppImageOptions { UpdateInformation = updateInformation }, executableRelativePath)
             .Bind(x => x.ToByteSource())
-            .Bind(source => source.WriteTo(outputFile.FullName))
+            .Bind(source => AppImageOutput.Write(source, outputFile.FullName, updateInformation))
             .WriteResult();
     }
 
@@ -135,10 +143,12 @@ public static class AppImageCommand
     {
         var metadata = new MetadataOptionSet();
         var project = new ProjectOptionSet(".AppImage");
+        var updateInformation = CreateUpdateInformationOption();
 
         var fromProject = new Command("from-project") { Description = "Publish a .NET project and build an AppImage from the published output." };
         project.AddTo(fromProject);
         metadata.AddTo(fromProject);
+        fromProject.Add(updateInformation);
 
         var binder = metadata.CreateBinder();
 
@@ -162,7 +172,11 @@ public static class AppImageCommand
             var result = await new AppImage.AppImagePackager().PackProject(
                 prj.FullName,
                 outFile.FullName,
-                o => o.PackageOptions.From(opt),
+                o =>
+                {
+                    o.PackageOptions.From(opt);
+                    o.AppImageOptions.UpdateInformation = Maybe.From(parseResult.GetValue(updateInformation));
+                },
                 pub =>
                 {
                     pub.SelfContained = true;
@@ -186,5 +200,32 @@ public static class AppImageCommand
         });
 
         appImageCommand.Add(fromProject);
+    }
+
+    private static Option<UpdateInformation?> CreateUpdateInformationOption()
+    {
+        return new Option<UpdateInformation?>("--update-information")
+        {
+            Required = false,
+            Description = "Update information to embed in the AppImage, such as 'gh-releases-zsync|owner|repo|latest|MyApp-*-x86_64.AppImage.zsync'. Also writes <output>.zsync beside the AppImage",
+            CustomParser = ParseUpdateInformation,
+        };
+    }
+
+    private static UpdateInformation? ParseUpdateInformation(ArgumentResult result)
+    {
+        if (result.Tokens.Count == 0)
+        {
+            return null;
+        }
+
+        var parsed = UpdateInformation.Parse(result.Tokens[0].Value);
+        if (parsed.IsFailure)
+        {
+            result.AddError($"Invalid --update-information: {parsed.Error}");
+            return null;
+        }
+
+        return parsed.Value;
     }
 }
