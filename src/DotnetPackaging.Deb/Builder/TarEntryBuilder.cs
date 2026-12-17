@@ -8,6 +8,8 @@ namespace DotnetPackaging.Deb.Builder;
 
 internal static class TarEntryBuilder
 {
+    private static readonly Encoding Utf8NoBom = new UTF8Encoding(false);
+
     public static IEnumerable<TarEntry> From(IContainer container, PackageMetadata metadata, INamedByteSourceWithPath executable, ILogger logger)
     {
         var appDir = $"/opt/{metadata.Package}";
@@ -36,7 +38,7 @@ internal static class TarEntryBuilder
         var runScript = TextTemplates.RunScript(executablePath);
         entries.Add(new FileTarEntry(
             $"./usr/bin/{metadata.Package.ToLowerInvariant()}",
-            AsciiByteSource(runScript),
+            ByteSource.FromString(runScript, Utf8NoBom),
             Misc.ExecutableFileProperties()));
 
         if (isService)
@@ -45,7 +47,7 @@ internal static class TarEntryBuilder
             var unitContent = TextTemplates.SystemdUnitFile(executablePath, appDir, metadata);
             entries.Add(new FileTarEntry(
                 $"./lib/systemd/system/{metadata.Package.ToLowerInvariant()}.service",
-                AsciiByteSource(unitContent),
+                ByteSource.FromString(unitContent, Utf8NoBom),
                 Misc.RegularFileProperties()));
         }
 
@@ -90,11 +92,6 @@ internal static class TarEntryBuilder
         }
 
         return normalized;
-    }
-
-    private static IByteSource AsciiByteSource(string value)
-    {
-        return ByteSource.FromString(value, Encoding.ASCII);
     }
 
     private static TarFileProperties GetFileProperties(INamedByteSourceWithPath file, INamedByteSourceWithPath executable)

@@ -6,11 +6,11 @@ namespace DotnetPackaging.Deb.Tests;
 
 internal static class InMemoryDeb
 {
-    public static async Task<IReadOnlyList<ArEntry>> Pack(FromDirectoryOptions options, bool withIcon = false)
+    public static async Task<IReadOnlyList<ArEntry>> Pack(FromDirectoryOptions options, bool withIcon = false, string executableName = "sample-app")
     {
         var files = new Dictionary<string, IByteSource>
         {
-            ["sample-app"] = ByteSource.FromBytes(CreateElfStub()),
+            [executableName] = ByteSource.FromBytes(CreateElfStub()),
         };
         if (withIcon)
         {
