@@ -7,11 +7,11 @@ namespace DotnetPackaging.Rpm.Tests;
 
 internal static class InMemoryRpm
 {
-    public static async Task<RpmArchive> Pack(FromDirectoryOptions options, bool withIcon = false)
+    public static async Task<RpmArchive> Pack(FromDirectoryOptions options, bool withIcon = false, string executableName = "sample-app")
     {
         var files = new Dictionary<string, IByteSource>
         {
-            ["sample-app"] = ByteSource.FromBytes(CreateElfStub()),
+            [executableName] = ByteSource.FromBytes(CreateElfStub()),
         };
         if (withIcon)
         {
@@ -21,7 +21,7 @@ internal static class InMemoryRpm
         var root = files.ToRootContainer();
         root.IsSuccess.Should().BeTrue(root.IsFailure ? root.Error : string.Empty);
 
-        var package = await new RpmPackager().Pack(root.Value, options.WithExecutableName("sample-app"));
+        var package = await new RpmPackager().Pack(root.Value, options.WithExecutableName(executableName));
 
         package.IsSuccess.Should().BeTrue(package.IsFailure ? package.Error : string.Empty);
         var bytes = (await package.Value.ReadAll()).Value;

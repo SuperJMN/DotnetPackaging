@@ -7,6 +7,8 @@ namespace DotnetPackaging.Rpm.Builder;
 
 internal static class RpmLayoutBuilder
 {
+    private static readonly Encoding Utf8NoBom = new UTF8Encoding(false);
+
     public static RpmLayout Build(IContainer container, PackageMetadata metadata, INamedByteSourceWithPath executable, ILogger logger)
     {
         var entries = new List<RpmEntry>();
@@ -45,12 +47,12 @@ internal static class RpmLayoutBuilder
             result.Add(new RpmEntry(desktopPath, UnixFileProperties.RegularFileProperties(), desktopContent, RpmEntryType.File));
 
             var appStreamPath = NormalizePath($"/usr/share/metainfo/{metadata.MetainfoFileName}");
-            var appStreamContent = ByteSource.FromString(TextTemplates.AppStream(metadata), Encoding.UTF8);
+            var appStreamContent = ByteSource.FromString(TextTemplates.AppStream(metadata), Utf8NoBom);
             result.Add(new RpmEntry(appStreamPath, UnixFileProperties.RegularFileProperties(), appStreamContent, RpmEntryType.File));
         }
 
         var launcherPath = NormalizePath($"/usr/bin/{metadata.Package.ToLowerInvariant()}");
-        var launcherContent = ByteSource.FromString(TextTemplates.RunScript(execAbsolutePath), Encoding.ASCII);
+        var launcherContent = ByteSource.FromString(TextTemplates.RunScript(execAbsolutePath), Utf8NoBom);
         result.Add(new RpmEntry(launcherPath, UnixFileProperties.ExecutableFileProperties(), launcherContent, RpmEntryType.File));
 
         if (isService)
@@ -58,7 +60,7 @@ internal static class RpmLayoutBuilder
             var appDir = $"/opt/{metadata.Package}";
             var unitContent = TextTemplates.SystemdUnitFile(execAbsolutePath, appDir, metadata);
             var unitPath = NormalizePath($"/usr/lib/systemd/system/{metadata.Package.ToLowerInvariant()}.service");
-            result.Add(new RpmEntry(unitPath, UnixFileProperties.RegularFileProperties(), ByteSource.FromString(unitContent, Encoding.ASCII), RpmEntryType.File));
+            result.Add(new RpmEntry(unitPath, UnixFileProperties.RegularFileProperties(), ByteSource.FromString(unitContent, Utf8NoBom), RpmEntryType.File));
         }
 
         foreach (var icon in metadata.IconFiles)
