@@ -58,7 +58,10 @@ public class DefaultPackageNameTests
 
         packageName.Should().Be("app");
         sink.Events.Should().Contain(logEvent => logEvent.Level == LogEventLevel.Warning
-                                                 && logEvent.RenderMessage().Contains("app"));
+                                                 && logEvent.RenderMessage().Contains("package name")
+                                                 && logEvent.RenderMessage().Contains(applicationName)
+                                                 && logEvent.RenderMessage().Contains("app")
+                                                 && logEvent.RenderMessage().Contains("WithPackage"));
     }
 
     [Fact]
