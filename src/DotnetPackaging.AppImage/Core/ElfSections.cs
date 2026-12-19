@@ -8,23 +8,35 @@ internal static class ElfSections
 {
     private const uint NoBits = 8;
 
+    public static bool HasElfMagic(byte[] bytes) => bytes.AsSpan().StartsWith("\u007fELF"u8);
+
     /// <summary>The place in the file of the section with the given name.</summary>
     public static Result<ElfSection> Find(byte[] elf, string name)
+    {
+        return FindOptional(elf, name).Bind(section => section.ToResult($"The ELF file has no {name} section"));
+    }
+
+    public static Result<Maybe<ElfSection>> FindOptional(byte[] elf, string name)
     {
         return ReadHeader(elf).Bind(header => FindIn(elf, header, name));
     }
 
-    private static Result<ElfSection> FindIn(byte[] elf, ElfHeader header, string name)
+    private static Result<Maybe<ElfSection>> FindIn(byte[] elf, ElfHeader header, string name)
     {
+        if (header.SectionCount == 0)
+        {
+            return Result.Success(Maybe<ElfSection>.None);
+        }
+
         var wanted = Encoding.ASCII.GetBytes(name + "\0");
         return ReadSectionHeader(elf, header, header.NamesIndex)
             .Bind(names => Enumerable.Range(0, header.SectionCount)
                 .Select(index => ReadSectionHeader(elf, header, index))
                 .Combine()
-                .Bind(sections => sections
-                    .TryFirst(section => NameIs(elf, names, section.NameOffset, wanted))
-                    .ToResult($"The ELF file has no {name} section")))
-            .Bind(section => Located(elf, section, name));
+                .Map(sections => sections.TryFirst(section => NameIs(elf, names, section.NameOffset, wanted))))
+            .Bind(found => found
+                .Map(section => Located(elf, section, name).Map(location => Maybe.From(location)))
+                .GetValueOrDefault(() => Result.Success(Maybe<ElfSection>.None)));
     }
 
     private static Result<ElfSection> Located(byte[] elf, SectionHeader section, string name)
@@ -55,7 +67,7 @@ internal static class ElfSections
     private static Result<ElfHeader> ReadHeader(byte[] bytes)
     {
         var elf = bytes.AsSpan();
-        if (elf.Length < 52 || !elf[..4].SequenceEqual("\u007fELF"u8))
+        if (elf.Length < 52 || !HasElfMagic(bytes))
         {
             return Result.Failure<ElfHeader>("The file is not an ELF file");
         }

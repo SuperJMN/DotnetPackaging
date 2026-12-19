@@ -33,6 +33,16 @@ public class UpdateInformationEmbeddingTests
     }
 
     [Fact]
+    public async Task Pack_rejects_a_digest_slot_too_small_to_hold_the_checksum()
+    {
+        var runtime = SyntheticElf.Create(64, sectionName: ".digest_md5", sectionSize: 15);
+
+        var result = await Pack(runtime.Bytes, new AppImagePackagerMetadata());
+
+        result.Should().Fail().Which.Should().Contain(".digest_md5");
+    }
+
+    [Fact]
     public async Task Pack_fails_when_the_runtime_has_no_upd_info_section()
     {
         var runtime = SyntheticElf.Create(64, sectionName: ".other_info");
