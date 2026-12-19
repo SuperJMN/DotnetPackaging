@@ -1,4 +1,6 @@
 using System.Formats.Tar;
+using System.IO.Compression;
+using System.Security.Cryptography;
 using System.Text;
 using System.Xml.Linq;
 using DotnetPackaging;
@@ -15,6 +17,31 @@ namespace DotnetPackaging.Arch.Tests;
 
 public class ArchPackagerTests
 {
+    [Fact]
+    public async Task Desktop_mtree_matches_every_archived_directory_and_file()
+    {
+        var archive = await BuildArchive(withIcon: true);
+
+        AssertMtree(archive);
+    }
+
+    [Fact]
+    public async Task Service_mtree_includes_the_install_hook_and_unit()
+    {
+        var archive = await BuildArchive(options => options.WithService());
+
+        AssertMtree(archive);
+    }
+
+    [Fact]
+    public async Task Mtree_escapes_special_utf8_path_bytes_and_hashes_empty_files()
+    {
+        var archive = await BuildArchive(dataName: "é #=data.txt");
+
+        ReadMtree(archive).Should().Contain(@"./opt/sample/sub/\303\251\040\043\075data.txt type=file mode=644 time=1700000000 size=0"
+            + " md5digest=d41d8cd98f00b204e9800998ecf8427e sha256digest=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
+    }
+
     [Fact]
     public async Task Package_contains_owned_directories_and_expected_files()
     {
@@ -214,16 +241,42 @@ public class ArchPackagerTests
         archive.Single(entry => entry.Name == ".INSTALL").Text.Should().Contain("systemctl enable sample.service");
     }
 
+    private static void AssertMtree(IReadOnlyList<ArchiveEntry> archive)
+    {
+        archive.TakeWhile(e => e.Name.StartsWith('.')).Should().Contain(e => e.Name == ".MTREE");
+        var lines = ReadMtree(archive).Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        lines.Take(2).Should().Equal("#mtree", "/set uid=0 gid=0");
+
+        var entries = archive.Where(e => e.Name != ".MTREE");
+        var directories = entries.Where(e => e.Type == TarEntryType.Directory)
+            .Select(e => $"./{e.Name} type=dir mode={Convert.ToString(e.Mode, 8)} time=1700000000");
+        var files = entries.Where(e => e.Type == TarEntryType.RegularFile)
+            .Select(e => $"./{e.Name} type=file mode={Convert.ToString(e.Mode, 8)} time=1700000000 size={e.Bytes.Length}"
+                         + $" md5digest={Convert.ToHexStringLower(MD5.HashData(e.Bytes))}"
+                         + $" sha256digest={Convert.ToHexStringLower(SHA256.HashData(e.Bytes))}");
+        lines.Skip(2).Should().BeEquivalentTo(directories.Concat(files));
+    }
+
+    private static string ReadMtree(IReadOnlyList<ArchiveEntry> archive)
+    {
+        var entry = archive.Single(e => e.Name == ".MTREE");
+        using var gzip = new GZipStream(new MemoryStream(entry.Bytes), CompressionMode.Decompress);
+        using var reader = new StreamReader(gzip, new UTF8Encoding(false), detectEncodingFromByteOrderMarks: false);
+        return reader.ReadToEnd();
+    }
+
     private static async Task<IReadOnlyList<ArchiveEntry>> BuildArchive(
         Action<FromDirectoryOptions>? configure = null,
-        bool withIcon = false)
+        bool withIcon = false,
+        string dataName = "data.txt")
     {
         var directory = Directory.CreateTempSubdirectory();
         try
         {
             var nested = Directory.CreateDirectory(IOPath.Combine(directory.FullName, "sub"));
             await File.WriteAllTextAsync(IOPath.Combine(directory.FullName, "sample"), "#!/bin/sh\n");
-            await File.WriteAllTextAsync(IOPath.Combine(nested.FullName, "data.txt"), "sample");
+            await File.WriteAllBytesAsync(IOPath.Combine(nested.FullName, "payload.bin"), [0xff, 0x00, 0x80]);
+            await File.WriteAllBytesAsync(IOPath.Combine(nested.FullName, dataName), []);
             if (withIcon)
                 await File.WriteAllTextAsync(IOPath.Combine(directory.FullName, "icon.svg"), "<svg xmlns=\"http://www.w3.org/2000/svg\"/>");
 
@@ -252,15 +305,15 @@ public class ArchPackagerTests
             var entries = new List<ArchiveEntry>();
             while (await tar.GetNextEntryAsync() is { } entry)
             {
-                string? text = null;
+                byte[] bytes = [];
                 if (entry.EntryType == TarEntryType.RegularFile && entry.DataStream is not null)
                 {
                     await using var data = new MemoryStream();
                     await entry.DataStream.CopyToAsync(data);
-                    text = Encoding.UTF8.GetString(data.ToArray());
+                    bytes = data.ToArray();
                 }
 
-                entries.Add(new ArchiveEntry(entry.Name.TrimEnd('/'), entry.EntryType, (int)entry.Mode, text));
+                entries.Add(new ArchiveEntry(entry.Name.TrimEnd('/'), entry.EntryType, (int)entry.Mode, bytes));
             }
 
             return entries;
@@ -271,5 +324,8 @@ public class ArchPackagerTests
         }
     }
 
-    private sealed record ArchiveEntry(string Name, TarEntryType Type, int Mode, string? Text);
+    private sealed record ArchiveEntry(string Name, TarEntryType Type, int Mode, byte[] Bytes)
+    {
+        public string Text => Encoding.UTF8.GetString(Bytes);
+    }
 }
