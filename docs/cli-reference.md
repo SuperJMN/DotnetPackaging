@@ -113,6 +113,8 @@ For `appimage`, `deb`, `rpm` and `arch`, the package name (`<package>`) is used 
 
 Use `--package` on `from-directory`, `from-project` or `appimage appdir` to keep an existing package name or choose one independently of the display name. For example, `--application-name "計算機" --package LegacyApp.Tools` displays `計算機` and produces the package name `legacyapp.tools`. The CLI requires at least one ASCII letter or digit. Like `FromDirectoryOptions.WithPackage`, the option lowercases the name, preserves dots and leaves CamelCase words together.
 
+Debian also requires the normalized name to start with an ASCII letter or digit. For example, `deb` rejects both `.foo` and `_foo` (normalized to `-foo`).
+
 Without `--package` or `WithPackage`, DotnetPackaging derives a conventional name from `--application-name` (or from the executable filename with `.Desktop`/`-desktop`/`_desktop`/` desktop` stripped when no application name is given):
 
 1. Decomposes Unicode (NFD) and drops combining marks (`Calculadora Científica` → `calculadora-cientifica`, `Año Nuevo` → `ano-nuevo`).

@@ -145,7 +145,7 @@ var result = await new DebPackager()
     .Bind(package => package.WriteTo("./artifacts/myapp_1.0.0_amd64.deb"));
 ```
 
-Use `WithPackage` (CLI `--package`) to set the Linux package name independently of `WithName`. If omitted, the package name comes from the application name or executable name.
+Use `WithPackage` (CLI `--package`) to set the Linux package name independently of `WithName`. If omitted, the package name comes from the application name or executable name. `DebPackager` returns a failure if the normalized package name does not start with an ASCII letter or digit.
 
 Linux packages name the desktop entry `<id>.desktop` and the AppStream metainfo `<id>.metainfo.xml`, where `<id>` is the value of `WithId` (or `com.<package>`). `PackageMetadata.ComponentId`, `DesktopFileName` and `MetainfoFileName` expose those names. See [Default package name](cli-reference.md#default-package-name-linux-formats) and [Desktop entry and AppStream metadata](cli-reference.md#desktop-entry-and-appstream-metadata-linux-formats).
 

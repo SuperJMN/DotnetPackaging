@@ -13,6 +13,14 @@ internal static class InMemoryDeb
         string executableName = "sample-app",
         ILogger? logger = null)
     {
+        var package = await new DebPackager().Pack(CreateRoot(executableName, withIcon), options, logger);
+
+        package.IsSuccess.Should().BeTrue(package.IsFailure ? package.Error : string.Empty);
+        return ArArchiveReader.Read((await package.Value.ReadAll()).Value);
+    }
+
+    public static IContainer CreateRoot(string executableName = "sample-app", bool withIcon = false)
+    {
         var files = new Dictionary<string, IByteSource>
         {
             [executableName] = ByteSource.FromBytes(CreateElfStub()),
@@ -24,11 +32,7 @@ internal static class InMemoryDeb
 
         var root = files.ToRootContainer();
         root.IsSuccess.Should().BeTrue(root.IsFailure ? root.Error : string.Empty);
-
-        var package = await new DebPackager().Pack(root.Value, options, logger);
-
-        package.IsSuccess.Should().BeTrue(package.IsFailure ? package.Error : string.Empty);
-        return ArArchiveReader.Read((await package.Value.ReadAll()).Value);
+        return root.Value;
     }
 
     public static IReadOnlyList<TarEntryInfo> Tar(IReadOnlyList<ArEntry> deb, string member)

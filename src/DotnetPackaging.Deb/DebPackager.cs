@@ -43,6 +43,11 @@ public sealed class DebPackager
                     Maybe<string>.None,
                     log);
 
+                if (!char.IsAsciiLetterOrDigit(packageMetadata.Package[0]))
+                {
+                    return Result.Failure<IByteSource>($"Debian package name '{packageMetadata.Package}' must start with an ASCII letter or digit.");
+                }
+
                 var entries = TarEntryBuilder.From(container, packageMetadata, tuple.exec, log).ToArray();
                 var scripts = BuildMaintainerScripts(packageMetadata);
                 var deb = new Archives.Deb.DebFile(packageMetadata, entries, scripts);

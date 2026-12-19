@@ -60,6 +60,21 @@ public class DefaultPackageNameTests
             .Errors.Should().NotBeEmpty();
     }
 
+    [Theory]
+    [InlineData(".foo", ".foo")]
+    [InlineData("+foo", "+foo")]
+    [InlineData("_Foo", "-foo")]
+    [InlineData("計.foo", ".foo")]
+    public async Task Debian_rejects_normalized_package_names_starting_with_punctuation(string input, string normalized)
+    {
+        var options = BindLinuxMetadata("--package", input);
+
+        var result = await new DebPackager().Pack(InMemoryDeb.CreateRoot(), options);
+
+        result.IsFailure.Should().BeTrue();
+        result.Error.Should().Contain(normalized).And.Contain("must start");
+    }
+
     private static FromDirectoryOptions BindLinuxMetadata(params string[] args)
     {
         var metadata = new MetadataOptionSet(includePackage: true);
@@ -147,6 +162,7 @@ public class DefaultPackageNameTests
     [InlineData("angor.avalonia", "angor.avalonia")]
     [InlineData("FifoCalculator", "fifocalculator")]
     [InlineData("my_custom_pkg", "my-custom-pkg")]
+    [InlineData("計1.Foo", "1.foo")]
     [InlineData("calculadora", "calculadora")]
     public async Task Explicit_package_option_keeps_existing_behavior(string explicitPackage, string expectedPackage)
     {
