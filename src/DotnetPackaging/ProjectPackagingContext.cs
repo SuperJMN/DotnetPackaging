@@ -1,3 +1,4 @@
+using DotnetPackaging.Publish;
 using Serilog;
 using Zafiro.DivineBytes;
 using DotnetProjectKit;
@@ -27,7 +28,13 @@ public sealed class ProjectPackagingContext
     public FileInfo ProjectFile { get; }
     public Maybe<ApplicationInfo> ApplicationInfo { get; }
 
-    public static Result<ProjectPackagingContext> FromProject(string projectPath, ILogger? logger = null)
+    public static Result<ProjectPackagingContext> FromProject(string projectPath, ILogger? logger = null) =>
+        FromProject(projectPath, null, logger);
+
+    public static Result<ProjectPackagingContext> FromPublishRequest(ProjectPublishRequest request, ILogger? logger = null) =>
+        FromProject(request.ProjectPath, request.Framework, logger);
+
+    private static Result<ProjectPackagingContext> FromProject(string projectPath, string? framework, ILogger? logger)
     {
         if (string.IsNullOrWhiteSpace(projectPath))
             return Result.Failure<ProjectPackagingContext>("Project path is required.");
@@ -37,7 +44,7 @@ public sealed class ProjectPackagingContext
             return Result.Failure<ProjectPackagingContext>($"Project file not found: {projectFile.FullName}");
 
         var log = logger ?? Log.Logger;
-        var applicationInfoResult = new ApplicationInfoResolver().Resolve(projectFile.FullName, logger: log);
+        var applicationInfoResult = new ApplicationInfoResolver(framework).Resolve(projectFile.FullName, logger: log);
         if (applicationInfoResult.IsFailure)
         {
             log.Warning(
@@ -76,7 +83,7 @@ public sealed class ProjectPackagingContext
         ApplicationInfo.Tap(info => withMetadata.WithApplicationInfo(info));
         return ApplicationInfo.HasValue
             ? ApplicationInfoDefaults.ResolveFromApplicationInfo(withMetadata, ApplicationInfo.Value, logger)
-            : ApplicationInfoDefaults.ResolveFromProject(withMetadata, ProjectFile, logger);
+            : ApplicationInfoDefaults.ResolveWithoutApplicationInfo(withMetadata, ProjectFile);
     }
 
     public Maybe<string> InferExecutableName() =>

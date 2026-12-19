@@ -99,13 +99,15 @@ internal sealed class ExePackagingService
         string? vendor,
         IByteSource? stubFile,
         IByteSource? setupLogo,
-        Maybe<X509Certificate2> certificate = default)
+        Maybe<X509Certificate2> certificate = default,
+        string? framework = null)
     {
         var publishRequest = new ProjectPublishRequest(projectFile.FullName)
         {
             Rid = ToMaybe(runtimeIdentifier),
             SelfContained = selfContained,
             Configuration = configuration,
+            Framework = framework,
             SingleFile = singleFile,
             Trimmed = trimmed
         };
@@ -116,7 +118,9 @@ internal sealed class ExePackagingService
             return Result.Failure<IPackage>(publishResult.Error);
         }
 
-        var applicationInfo = ReadApplicationInfo(projectFile);
+        var applicationInfo = ProjectPackagingContext.FromPublishRequest(publishRequest, logger)
+            .Map(context => context.ApplicationInfo)
+            .GetValueOrDefault(Maybe<ApplicationInfo>.None);
 
         var request = new ExePackagingRequest(
             publishResult.Value,
@@ -139,12 +143,6 @@ internal sealed class ExePackagingService
         }
 
         return ToPackage(buildResult.Value, outputName, publishResult.Value);
-    }
-
-    private Maybe<ApplicationInfo> ReadApplicationInfo(FileInfo projectFile)
-    {
-        var result = new ApplicationInfoResolver().Resolve(projectFile.FullName, logger: logger);
-        return result.IsSuccess ? Maybe<ApplicationInfo>.From(result.Value) : Maybe<ApplicationInfo>.None;
     }
 
     private async Task<Result<IContainer>> Build(ExePackagingRequest request)

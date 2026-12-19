@@ -11,6 +11,7 @@ public static class CommandFactory
         string commandName,
         string friendlyName,
         string extension,
+        MetadataOptionSet metadata,
         Func<DirectoryInfo, FileInfo, Options, ILogger, Task> handler,
         string? description = null,
         Option<bool>? defaultLayoutOption = null,
@@ -21,6 +22,7 @@ public static class CommandFactory
             commandName,
             friendlyName,
             extension,
+            metadata,
             (directory, output, options, _, logger) => handler(directory, output, options, logger),
             description,
             defaultLayoutOption,
@@ -33,6 +35,7 @@ public static class CommandFactory
         string commandName,
         string friendlyName,
         string extension,
+        MetadataOptionSet metadata,
         Func<DirectoryInfo, FileInfo, Options, ParseResult, ILogger, Task> handler,
         string? description = null,
         Option<bool>? defaultLayoutOption = null,
@@ -53,7 +56,7 @@ public static class CommandFactory
             Description = $"Destination path for the generated {extension} file",
             Required = true
         };
-        var baseMetadata = new MetadataOptionSet();
+        var binder = metadata.CreateBinder(defaultLayoutOption);
 
         var rootCommand = new Command(commandName, defaultDescription);
         foreach (var alias in aliases)
@@ -66,20 +69,18 @@ public static class CommandFactory
 
         rootCommand.Add(baseBuildDir);
         rootCommand.Add(baseOutput);
-        baseMetadata.AddTo(rootCommand);
+        metadata.AddTo(rootCommand);
         if (defaultLayoutOption != null)
         {
             rootCommand.Add(defaultLayoutOption);
         }
-
-        var baseBinder = baseMetadata.CreateBinder(defaultLayoutOption);
 
         rootCommand.SetAction(async parseResult =>
         {
             Console.Error.WriteLine($"Warning: 'dotnetpackager {commandName} --directory' is deprecated and will be removed in a future version. Use 'dotnetpackager {commandName} from-directory' instead.");
             var directory = parseResult.GetValue(baseBuildDir)!;
             var output = parseResult.GetValue(baseOutput)!;
-            var opts = baseBinder.Bind(parseResult);
+            var opts = binder.Bind(parseResult);
             optionsPostProcessor?.Invoke(opts, parseResult);
             await ExecutionWrapper.ExecuteWithLogging(commandName, output.FullName, logger => handler(directory, output, opts, parseResult, logger));
         });
@@ -95,24 +96,21 @@ public static class CommandFactory
             Description = $"Destination path for the generated {extension} file",
             Required = true
         };
-        var fdMetadata = new MetadataOptionSet();
 
         var fromDirectoryCommand = new Command("from-directory", $"Create a {friendlyName} from a published application directory.");
         fromDirectoryCommand.Add(fdBuildDir);
         fromDirectoryCommand.Add(fdOutput);
-        fdMetadata.AddTo(fromDirectoryCommand);
+        metadata.AddTo(fromDirectoryCommand);
         if (defaultLayoutOption != null)
         {
             fromDirectoryCommand.Add(defaultLayoutOption);
         }
 
-        var fdBinder = fdMetadata.CreateBinder(defaultLayoutOption);
-
         fromDirectoryCommand.SetAction(async parseResult =>
         {
             var directory = parseResult.GetValue(fdBuildDir)!;
             var output = parseResult.GetValue(fdOutput)!;
-            var opts = fdBinder.Bind(parseResult);
+            var opts = binder.Bind(parseResult);
             optionsPostProcessor?.Invoke(opts, parseResult);
             await ExecutionWrapper.ExecuteWithLogging(commandName, output.FullName, logger => handler(directory, output, opts, parseResult, logger));
         });

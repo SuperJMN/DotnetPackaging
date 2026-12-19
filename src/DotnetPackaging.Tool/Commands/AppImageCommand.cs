@@ -17,10 +17,12 @@ public static class AppImageCommand
     public static Command GetCommand()
     {
         var updateInformation = CreateUpdateInformationOption();
+        var metadata = new MetadataOptionSet(includePackage: true);
         var commands = CommandFactory.CreateCommand(
             "appimage",
             "AppImage package",
             ".AppImage",
+            metadata,
             (directory, output, options, parseResult, logger) => CreateAppImage(directory, output, options, Maybe.From(parseResult.GetValue(updateInformation)), logger),
             "Create a portable AppImage (.AppImage) from a published directory. Use subcommands for AppDir workflows.",
             null,
@@ -29,8 +31,8 @@ public static class AppImageCommand
         commands.Root.Add(updateInformation);
         commands.FromDirectory.Add(updateInformation);
 
-        AddAppImageSubcommands(commands.Root);
-        AddFromProjectSubcommand(commands.Root);
+        AddAppImageSubcommands(commands.Root, metadata);
+        AddFromProjectSubcommand(commands.Root, metadata);
         return commands.Root;
     }
 
@@ -51,9 +53,8 @@ public static class AppImageCommand
             .WriteResult();
     }
 
-    private static void AddAppImageSubcommands(Command appImageCommand)
+    private static void AddAppImageSubcommands(Command appImageCommand, MetadataOptionSet metadata)
     {
-        var metadata = new MetadataOptionSet();
         var binder = metadata.CreateBinder();
 
         // appimage appdir
@@ -140,9 +141,8 @@ public static class AppImageCommand
             .WriteResult();
     }
 
-    private static void AddFromProjectSubcommand(Command appImageCommand)
+    private static void AddFromProjectSubcommand(Command appImageCommand, MetadataOptionSet metadata)
     {
-        var metadata = new MetadataOptionSet();
         var project = new ProjectOptionSet(".AppImage");
         var updateInformation = CreateUpdateInformationOption();
 
@@ -156,9 +156,6 @@ public static class AppImageCommand
         fromProject.SetAction(async parseResult =>
         {
             var prj = parseResult.GetValue(project.Project)!;
-            var cfg = parseResult.GetValue(project.Configuration)!;
-            var sf = parseResult.GetValue(project.SingleFile);
-            var tr = parseResult.GetValue(project.Trimmed);
             var outFile = parseResult.GetValue(project.Output)!;
             var opt = binder.Bind(parseResult);
             var archVal = parseResult.GetValue(project.Arch);
@@ -180,10 +177,7 @@ public static class AppImageCommand
                 },
                 pub =>
                 {
-                    pub.SelfContained = true;
-                    pub.Configuration = cfg;
-                    pub.SingleFile = sf;
-                    pub.Trimmed = tr;
+                    project.ApplyPublishOptions(pub, parseResult);
                     var ridResult = RidUtils.ResolveLinuxRid(archVal, "appimage");
                     if (ridResult.IsSuccess)
                     {

@@ -25,6 +25,53 @@ public class PackagingTests : IDisposable
         projectPath = Path.Combine(repoRoot, "test", "test-input", "TestApp", "TestApp.csproj");
     }
 
+    [Theory]
+    [InlineData("appimage")]
+    [InlineData("arch")]
+    [InlineData("deb")]
+    [InlineData("dmg")]
+    [InlineData("exe")]
+    [InlineData("msix")]
+    [InlineData("rpm")]
+    public void From_project_accepts_the_framework_option(string format)
+    {
+        var root = new System.CommandLine.RootCommand
+        {
+            AppImageCommand.GetCommand(), ArchCommand.GetCommand(), DebCommand.GetCommand(),
+            DmgCommand.GetCommand(), ExeCommand.GetCommand(), MsixCommand.GetCommand(), RpmCommand.GetCommand()
+        };
+
+        var result = root.Parse([format, "from-project", "--project", projectPath, "--output", "package", "--framework", "net10.0"]);
+
+        result.Errors.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task From_project_packages_the_selected_framework_and_its_conditional_metadata()
+    {
+        var project = Path.Combine(temp.Path, "Sample.csproj");
+        await File.WriteAllTextAsync(project, """
+            <Project Sdk="Microsoft.NET.Sdk">
+              <PropertyGroup>
+                <OutputType>Exe</OutputType>
+                <TargetFrameworks>net10.0-windows;net10.0</TargetFrameworks>
+                <AssemblyName>DefaultApp</AssemblyName>
+                <Version>1.0.0</Version>
+              </PropertyGroup>
+              <PropertyGroup Condition="'$(TargetFramework)' == 'net10.0'">
+                <AssemblyName>SelectedApp</AssemblyName>
+                <Version>2.3.4</Version>
+              </PropertyGroup>
+            </Project>
+            """);
+        await File.WriteAllTextAsync(Path.Combine(temp.Path, "Program.cs"), "System.Console.WriteLine(42);");
+
+        var extracted = await PackAndExtractArchProject(project, "-f", "net10.0");
+
+        extracted.GetFiles("SelectedApp", SearchOption.AllDirectories).Should().NotBeEmpty();
+        File.ReadAllText(Path.Combine(extracted.FullName, ".PKGINFO")).Should().Contain("pkgver = 2.3.4-1");
+    }
+
     [Fact]
     public async Task Can_create_AppImage()
     {
@@ -65,14 +112,8 @@ public class PackagingTests : IDisposable
         "https://example.org/one.png", "https://example.org/two.png", "https://example.org/three.png", "https://example.org/four.png")]
     public async Task From_project_uses_project_screenshots_unless_overridden(string[] arguments, params string[] expected)
     {
-        var output = Path.Combine(temp.Path, "TestApp.pkg.tar.zst");
-        var command = ArchCommand.GetCommand().Parse(["from-project", "--project", projectPath, "--output", output, "--arch", "x64", .. arguments]);
-        command.Errors.Should().BeEmpty();
-        await command.InvokeAsync();
+        var extracted = await PackAndExtractArchProject(projectPath, arguments);
 
-        var extracted = Directory.CreateDirectory(Path.Combine(temp.Path, "extracted"));
-        await using var archive = new DecompressionStream(File.OpenRead(output));
-        await TarFile.ExtractToDirectoryAsync(archive, extracted.FullName, overwriteFiles: false);
         var component = XElement.Load(Path.Combine(extracted.FullName, "usr/share/metainfo/com.test.app.metainfo.xml"));
         component.Descendants("image").Select(image => image.Value).Should().Equal(expected);
     }
@@ -235,6 +276,19 @@ public class PackagingTests : IDisposable
             CountOccurrences(help, "--vendor").Should().Be(1, command);
             CountOccurrences(help, "--company").Should().Be(1, command);
         }
+    }
+
+    private async Task<DirectoryInfo> PackAndExtractArchProject(string project, params string[] arguments)
+    {
+        var output = Path.Combine(temp.Path, "sample.pkg.tar.zst");
+        var command = ArchCommand.GetCommand().Parse(["from-project", "--project", project, "--output", output, "--arch", "x64", .. arguments]);
+        command.Errors.Should().BeEmpty();
+        await command.InvokeAsync();
+
+        var extracted = Directory.CreateDirectory(Path.Combine(temp.Path, "extracted"));
+        await using var archive = new DecompressionStream(File.OpenRead(output));
+        await TarFile.ExtractToDirectoryAsync(archive, extracted.FullName, overwriteFiles: false);
+        return extracted;
     }
 
     private async Task ExecutePackagingCommand(string format, string outputPath, string extraArgs)

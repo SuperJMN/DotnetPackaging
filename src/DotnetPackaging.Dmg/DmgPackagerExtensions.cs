@@ -29,7 +29,7 @@ public static class DmgPackagerExtensions
 
         var log = logger ?? Log.Logger;
         var publisher = new DotnetPublisher(Maybe<ILogger>.From(logger));
-        var context = ProjectPackagingContext.FromProject(projectPath, log);
+        var context = ProjectPackagingContext.FromPublishRequest(publishRequest, log);
         if (context.IsFailure)
         {
             return ByteSource.Failed(context.Error);

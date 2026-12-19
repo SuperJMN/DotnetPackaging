@@ -1,4 +1,5 @@
 using System.CommandLine;
+using DotnetPackaging.Publish;
 using System.Runtime.InteropServices;
 using Serilog;
 
@@ -10,6 +11,7 @@ public class ProjectOptionSet
     public Option<string?> Arch { get; }
     public Option<bool> SelfContained { get; }
     public Option<string> Configuration { get; }
+    public Option<string?> Framework { get; }
     public Option<bool> SingleFile { get; }
     public Option<bool> Trimmed { get; }
     public Option<FileInfo> Output { get; }
@@ -22,6 +24,7 @@ public class ProjectOptionSet
         SelfContained.DefaultValueFactory = _ => true;
         Configuration = new Option<string>("--configuration") { Description = "Build configuration" };
         Configuration.DefaultValueFactory = _ => "Release";
+        Framework = new Option<string?>("--framework", "-f") { Description = "Target framework to publish (for example, net10.0)" };
         SingleFile = new Option<bool>("--single-file") { Description = "Publish single-file" };
         if (singleFileDefault)
         {
@@ -37,9 +40,19 @@ public class ProjectOptionSet
         command.Add(Arch);
         command.Add(SelfContained);
         command.Add(Configuration);
+        command.Add(Framework);
         command.Add(SingleFile);
         command.Add(Trimmed);
         command.Add(Output);
+    }
+
+    internal void ApplyPublishOptions(ProjectPublishRequest request, ParseResult parseResult)
+    {
+        request.SelfContained = true;
+        request.Configuration = parseResult.GetValue(Configuration)!;
+        request.Framework = parseResult.GetValue(Framework);
+        request.SingleFile = parseResult.GetValue(SingleFile);
+        request.Trimmed = parseResult.GetValue(Trimmed);
     }
 
     public static string? AutoDetectArch(ILogger logger)

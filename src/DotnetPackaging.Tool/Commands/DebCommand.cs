@@ -14,11 +14,13 @@ public static class DebCommand
     public static Command GetCommand()
     {
         var serviceOptions = new ServiceOptionSet();
+        var metadata = new MetadataOptionSet(includePackage: true);
 
         var commands = CommandFactory.CreateCommand(
             "deb",
             "Debian package",
             ".deb",
+            metadata,
             CreateDeb,
             "Create a Debian (.deb) installer for Debian and Ubuntu based distributions.",
             null,
@@ -29,7 +31,7 @@ public static class DebCommand
         serviceOptions.AddTo(commands.Root);
         serviceOptions.AddTo(commands.FromDirectory);
 
-        AddFromProjectSubcommand(commands.Root, serviceOptions);
+        AddFromProjectSubcommand(commands.Root, metadata, serviceOptions);
         return commands.Root;
     }
 
@@ -48,9 +50,8 @@ public static class DebCommand
             .WriteResult();
     }
 
-    private static void AddFromProjectSubcommand(Command debCommand, ServiceOptionSet serviceOptions)
+    private static void AddFromProjectSubcommand(Command debCommand, MetadataOptionSet metadata, ServiceOptionSet serviceOptions)
     {
-        var metadata = new MetadataOptionSet();
         var project = new ProjectOptionSet(".deb");
 
         var fromProject = new Command("from-project") { Description = "Publish a .NET project and build a Debian .deb from the published output." };
@@ -63,9 +64,6 @@ public static class DebCommand
         fromProject.SetAction(async parseResult =>
         {
             var prj = parseResult.GetValue(project.Project)!;
-            var cfg = parseResult.GetValue(project.Configuration)!;
-            var sf = parseResult.GetValue(project.SingleFile);
-            var tr = parseResult.GetValue(project.Trimmed);
             var outFile = parseResult.GetValue(project.Output)!;
             var opt = binder.Bind(parseResult);
             var archVal = parseResult.GetValue(project.Arch);
@@ -85,10 +83,7 @@ public static class DebCommand
                 o => o.From(opt),
                 pub =>
                 {
-                    pub.SelfContained = true;
-                    pub.Configuration = cfg;
-                    pub.SingleFile = sf;
-                    pub.Trimmed = tr;
+                    project.ApplyPublishOptions(pub, parseResult);
                     var ridResult = RidUtils.ResolveLinuxRid(archVal, "deb");
                     if (ridResult.IsSuccess)
                     {

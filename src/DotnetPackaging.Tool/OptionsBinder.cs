@@ -9,6 +9,7 @@ namespace DotnetPackaging.Tool;
 public class OptionsBinder
 {
     private readonly Option<string> appNameOption;
+    private readonly Option<string>? packageOption;
     private readonly Option<string> wmClassOption;
     private readonly Option<IEnumerable<string>> keywordsOption;
     private readonly Option<string> commentOption;
@@ -43,9 +44,11 @@ public class OptionsBinder
         Option<string> executableName,
         Option<bool> isTerminal,
         Option<string>? vendorOption = null,
-        Option<bool>? defaultLayout = null)
+        Option<bool>? defaultLayout = null,
+        Option<string>? packageOption = null)
     {
         this.appNameOption = appNameOption;
+        this.packageOption = packageOption;
         this.wmClassOption = wmClassOption;
         this.keywordsOption = keywordsOption;
         this.commentOption = commentOption;
@@ -71,6 +74,7 @@ public class OptionsBinder
         return new Options
         {
             Name = Maybe.From(parseResult.GetValue(appNameOption)!),
+            Package = BindOptionalString(parseResult, packageOption),
             StartupWmClass = Maybe.From(parseResult.GetValue(wmClassOption)!),
             Keywords = MaybeList(parseResult, keywordsOption),
             Comment = Maybe.From(parseResult.GetValue(commentOption)!),
@@ -78,7 +82,7 @@ public class OptionsBinder
             AdditionalCategories = MaybeList(parseResult, additionalCategoriesOption),
             Icon = Maybe<IIcon>.From(icon!),
             Version = Maybe.From(parseResult.GetValue(versionOption)!),
-            Vendor = BindVendor(parseResult),
+            Vendor = BindOptionalString(parseResult, vendorOption),
             HomePage = Maybe.From(parseResult.GetValue(homePageOption)!),
             License = Maybe.From(parseResult.GetValue(licenseOption)!),
             ScreenshotUrls = MaybeList(parseResult, screenshotUrlsOption),
@@ -90,11 +94,11 @@ public class OptionsBinder
         };
     }
 
-    private Maybe<string> BindVendor(ParseResult parseResult)
+    private static Maybe<string> BindOptionalString(ParseResult parseResult, Option<string>? option)
     {
-        return vendorOption == null
+        return option == null
             ? Maybe<string>.None
-            : Maybe.From(parseResult.GetValue(vendorOption)!);
+            : Maybe.From(parseResult.GetValue(option)!);
     }
 
     private Maybe<IEnumerable<T>> MaybeList<T>(ParseResult parseResult, Option<IEnumerable<T>> option)
