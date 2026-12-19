@@ -9,6 +9,7 @@
     <Description>A simple test application for E2E packaging.</Description>
     <Version>1.2.3</Version>
     <ApplicationId>com.test.app</ApplicationId>
+    <AppStreamScreenshots>https://example.org/main.png; ; https://example.org/settings.png;</AppStreamScreenshots>
   </PropertyGroup>
 
 </Project>

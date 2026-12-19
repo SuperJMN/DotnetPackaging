@@ -80,6 +80,10 @@ Swap `deb` for `appimage`, `rpm`, `arch`, `dmg`, `msix`, or `exe` (for `exe from
 - AppImage `from-project`, `from-directory` and `from-appdir` accept `--update-information "gh-releases-zsync|<owner>|<repo>|latest|MyApp-*-x86_64.AppImage.zsync"` (also `zsync|<url>` and `pling-v1-zsync|<product id>|<AppImage file name pattern>`, whose `.zsync` Pling makes itself): the string is embedded in the runtime (`--appimage-updateinformation` prints it) and `<output>.zsync` is written beside the AppImage. Without it, no `.zsync` is written.
 - `dotnetpackager dmg verify --file <file.dmg>` — verify that a `.dmg` has a valid macOS-compatible structure.
 
+### AppStream screenshots
+
+AppImage, RPM and Arch use the optional MSBuild property `AppStreamScreenshots` (semicolon-separated URLs, first is default). Repeat `--screenshot <url>` (alias `--screenshot-urls`) or call `FromDirectoryOptions.WithScreenshotUrls` to replace the list. Publish the images at absolute HTTPS URLs before packaging so `appstreamcli validate` can reach them.
+
 ## C# NuGet Libraries
 
 Packages: `DotnetPackaging`, `DotnetPackaging.AppImage`, `DotnetPackaging.Deb`, `DotnetPackaging.Rpm`, `DotnetPackaging.Arch`, `DotnetPackaging.Dmg`, `DotnetPackaging.Msix`, `DotnetPackaging.Exe`.

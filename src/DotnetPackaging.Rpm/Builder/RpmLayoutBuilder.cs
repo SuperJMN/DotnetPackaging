@@ -47,7 +47,7 @@ internal static class RpmLayoutBuilder
             result.Add(new RpmEntry(desktopPath, UnixFileProperties.RegularFileProperties(), desktopContent, RpmEntryType.File));
 
             var appStreamPath = NormalizePath($"/usr/share/metainfo/{metadata.MetainfoFileName}");
-            var appStreamContent = ByteSource.FromString(TextTemplates.AppStream(metadata), Utf8NoBom);
+            var appStreamContent = ByteSource.FromString(TextTemplates.AppStream(metadata, logger), Utf8NoBom);
             result.Add(new RpmEntry(appStreamPath, UnixFileProperties.RegularFileProperties(), appStreamContent, RpmEntryType.File));
         }
 

@@ -94,7 +94,7 @@ Used by `appimage`, `deb`, `rpm`, `arch`, `dmg`, and `exe` (`msix` has its own s
 | `--main-category <cat>` | — | Freedesktop main category: `AudioVideo`, `Audio`, `Video`, `Development`, `Education`, `Game`, `Graphics`, `Network`, `Office`, `Settings`, `Utility`. |
 | `--additional-categories <cats...>` | — | One or more additional Freedesktop categories. |
 | `--keywords <words...>` | — | Search keywords for Linux desktop launchers. |
-| `--screenshot-urls <urls...>` | — | Screenshot URLs for AppStream metadata, in order; the first one is the default screenshot. |
+| `--screenshot <url>` | `--screenshot-urls` | Repeat to supply [AppStream screenshots](#appstream-screenshots) in order. Overrides the entire project list. |
 
 ## Automatic metadata and icon discovery
 
@@ -176,6 +176,27 @@ The metainfo takes `project_license` from `--license`, `developer_name` from `--
 - `rpm` and `arch` service packages contained a metainfo file.
 - `deb` and `rpm` wrote the desktop entry as ASCII (non-ASCII characters became `?`); `deb`, `rpm` and `arch` entries had no `Categories` when none were given, did not end lists with `;`, used only `--comment` for `Comment`, and carried `X-AppImage-Version`. AppImage entries had blank lines for absent keys, preferred the description over the summary for `Comment`, and lacked `X-Developer-Name`.
 - `appimage appdir` without `--appId` removed spaces and hyphens from the package name used in the ID and the icon name: `--application-name "My App"` gave `com.myapp`, and now gives `com.my-app`, as `appimage from-directory` does.
+
+### AppStream screenshots
+
+Publish the images before packaging. `appstreamcli validate` checks that the URLs are reachable. DotnetPackaging only writes the links. It preserves their order, marks the first screenshot as the default and omits `<screenshots>` when there are none.
+
+For AppImage, RPM and Arch, `from-project` reads a semicolon-separated MSBuild property from the project. It trims surrounding whitespace and ignores empty entries.
+
+```xml
+<PropertyGroup>
+  <AppStreamScreenshots>https://example.org/main.png;https://example.org/settings.png</AppStreamScreenshots>
+</PropertyGroup>
+```
+
+Use `--screenshot` to replace the project list or to supply screenshots when packaging a directory. The existing `--screenshot-urls` spelling also works.
+
+```bash
+dotnetpackager appimage from-project --project MyApp.csproj --arch x64 --output MyApp.AppImage \
+  --screenshot https://example.org/home.png --screenshot https://example.org/about.png
+```
+
+Use absolute HTTPS URLs. Relative and non-HTTPS references produce a warning. A malformed URI that cannot be parsed is skipped with a warning in the project and rejected on the command line.
 
 ---
 

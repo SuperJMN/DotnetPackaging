@@ -160,6 +160,19 @@ Linux packages name the desktop entry `<id>.desktop` and the AppStream metainfo 
 
 ## Format-specific examples
 
+### AppStream screenshots
+
+AppImage, RPM and Arch read the semicolon-separated [`AppStreamScreenshots` project property](cli-reference.md#appstream-screenshots). To supply screenshots directly or replace the entire project list, use `FromDirectoryOptions.WithScreenshotUrls` (on `PackageOptions` for AppImage).
+
+```csharp
+var options = new FromDirectoryOptions().WithScreenshotUrls([
+    new Uri("https://example.org/main.png"),
+    new Uri("https://example.org/settings.png")
+]);
+```
+
+The first URL is the default screenshot. An empty list suppresses screenshots. Publish the images before packaging because `appstreamcli validate` checks reachability. Relative and non-HTTPS URIs produce warnings.
+
 ### AppImage update information and `.zsync`
 
 When the runtime has a `.digest_md5` section, the AppImage includes an `appimagetool`-compatible checksum. It covers the runtime with any update information and the SquashFS payload.
