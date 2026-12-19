@@ -64,9 +64,6 @@ public static class DebCommand
         fromProject.SetAction(async parseResult =>
         {
             var prj = parseResult.GetValue(project.Project)!;
-            var cfg = parseResult.GetValue(project.Configuration)!;
-            var sf = parseResult.GetValue(project.SingleFile);
-            var tr = parseResult.GetValue(project.Trimmed);
             var outFile = parseResult.GetValue(project.Output)!;
             var opt = binder.Bind(parseResult);
             var archVal = parseResult.GetValue(project.Arch);
@@ -86,10 +83,7 @@ public static class DebCommand
                 o => o.From(opt),
                 pub =>
                 {
-                    pub.SelfContained = true;
-                    pub.Configuration = cfg;
-                    pub.SingleFile = sf;
-                    pub.Trimmed = tr;
+                    project.ApplyPublishOptions(pub, parseResult);
                     var ridResult = RidUtils.ResolveLinuxRid(archVal, "deb");
                     if (ridResult.IsSuccess)
                     {

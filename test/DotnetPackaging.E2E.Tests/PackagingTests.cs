@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using System.Formats.Tar;
+using SharpCompress.Compressors.ZStandard;
 using System.Security.Cryptography;
 using System.CommandLine.Parsing;
 using DotnetPackaging.Tool.Commands;
@@ -20,6 +22,59 @@ public class PackagingTests : IDisposable
         temp = new TempDirectory();
         repoRoot = GetRepositoryRoot();
         projectPath = Path.Combine(repoRoot, "test", "test-input", "TestApp", "TestApp.csproj");
+    }
+
+    [Theory]
+    [InlineData("appimage")]
+    [InlineData("arch")]
+    [InlineData("deb")]
+    [InlineData("dmg")]
+    [InlineData("exe")]
+    [InlineData("msix")]
+    [InlineData("rpm")]
+    public void From_project_accepts_the_framework_option(string format)
+    {
+        var root = new System.CommandLine.RootCommand
+        {
+            AppImageCommand.GetCommand(), ArchCommand.GetCommand(), DebCommand.GetCommand(),
+            DmgCommand.GetCommand(), ExeCommand.GetCommand(), MsixCommand.GetCommand(), RpmCommand.GetCommand()
+        };
+
+        var result = root.Parse([format, "from-project", "--project", projectPath, "--output", "package", "--framework", "net10.0"]);
+
+        result.Errors.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task From_project_packages_the_selected_framework_and_its_conditional_metadata()
+    {
+        var project = Path.Combine(temp.Path, "Sample.csproj");
+        await File.WriteAllTextAsync(project, """
+            <Project Sdk="Microsoft.NET.Sdk">
+              <PropertyGroup>
+                <OutputType>Exe</OutputType>
+                <TargetFrameworks>net10.0-windows;net10.0</TargetFrameworks>
+                <AssemblyName>DefaultApp</AssemblyName>
+                <Version>1.0.0</Version>
+              </PropertyGroup>
+              <PropertyGroup Condition="'$(TargetFramework)' == 'net10.0'">
+                <AssemblyName>SelectedApp</AssemblyName>
+                <Version>2.3.4</Version>
+              </PropertyGroup>
+            </Project>
+            """);
+        await File.WriteAllTextAsync(Path.Combine(temp.Path, "Program.cs"), "System.Console.WriteLine(42);");
+        var output = Path.Combine(temp.Path, "sample.pkg.tar.zst");
+
+        var command = ArchCommand.GetCommand().Parse(["from-project", "--project", project, "--output", output, "--arch", "x64", "-f", "net10.0"]);
+        command.Errors.Should().BeEmpty();
+        await command.InvokeAsync();
+
+        var extracted = Directory.CreateDirectory(Path.Combine(temp.Path, "extracted"));
+        await using var archive = new DecompressionStream(File.OpenRead(output));
+        await TarFile.ExtractToDirectoryAsync(archive, extracted.FullName, overwriteFiles: false);
+        extracted.GetFiles("SelectedApp", SearchOption.AllDirectories).Should().NotBeEmpty();
+        File.ReadAllText(Path.Combine(extracted.FullName, ".PKGINFO")).Should().Contain("pkgver = 2.3.4-1");
     }
 
     [Fact]

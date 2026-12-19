@@ -116,9 +116,6 @@ public static class DmgCommand
         fromProject.SetAction(async parseResult =>
         {
             var prj = parseResult.GetValue(project.Project)!;
-            var cfg = parseResult.GetValue(project.Configuration)!;
-            var sf = parseResult.GetValue(project.SingleFile);
-            var tr = parseResult.GetValue(project.Trimmed);
             var outFile = parseResult.GetValue(project.Output)!;
             var opt = binder.Bind(parseResult);
             var ridVal = parseResult.GetValue(project.Arch);
@@ -155,10 +152,7 @@ public static class DmgCommand
                 },
                 pub =>
                 {
-                    pub.SelfContained = true;
-                    pub.Configuration = cfg;
-                    pub.SingleFile = sf;
-                    pub.Trimmed = tr;
+                    project.ApplyPublishOptions(pub, parseResult);
                     pub.Rid = ridResult.Value;
                 },
                 logger);

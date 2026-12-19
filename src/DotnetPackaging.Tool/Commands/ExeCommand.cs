@@ -278,9 +278,6 @@ public static class ExeCommand
         {
             var prj = parseResult.GetValue(project.Project)!;
             var archVal = parseResult.GetValue(project.Arch);
-            var cfg = parseResult.GetValue(project.Configuration)!;
-            var sf = parseResult.GetValue(project.SingleFile);
-            var tr = parseResult.GetValue(project.Trimmed);
             var extrasOutput = parseResult.GetValue(project.Output)!;
             var extrasStub = parseResult.GetValue(exStub);
             var extrasLogo = parseResult.GetValue(exSetupLogo);
@@ -326,10 +323,7 @@ public static class ExeCommand
                 },
                 pub =>
                 {
-                    pub.SelfContained = true;
-                    pub.Configuration = cfg;
-                    pub.SingleFile = sf;
-                    pub.Trimmed = tr;
+                    project.ApplyPublishOptions(pub, parseResult);
                     if (archVal != null)
                     {
                         var ridResult = RidUtils.ResolveWindowsRid(archVal, "exe");

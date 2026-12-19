@@ -76,10 +76,7 @@ public static class ArchCommand
                 o => o.From(options),
                 publish =>
                 {
-                    publish.SelfContained = true;
-                    publish.Configuration = parseResult.GetValue(project.Configuration)!;
-                    publish.SingleFile = parseResult.GetValue(project.SingleFile);
-                    publish.Trimmed = parseResult.GetValue(project.Trimmed);
+                    project.ApplyPublishOptions(publish, parseResult);
                     var rid = RidUtils.ResolveLinuxRid(architecture, "arch");
                     if (rid.IsSuccess)
                     {

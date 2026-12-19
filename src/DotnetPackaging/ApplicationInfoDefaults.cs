@@ -121,7 +121,7 @@ public static class ApplicationInfoDefaults
         return Maybe.From(Path.GetFileNameWithoutExtension(projectFile.Name));
     }
 
-    private static FromDirectoryOptions ResolveWithoutApplicationInfo(FromDirectoryOptions overrides, FileInfo projectFile)
+    internal static FromDirectoryOptions ResolveWithoutApplicationInfo(FromDirectoryOptions overrides, FileInfo projectFile)
     {
         var resolved = new FromDirectoryOptions().ApplyOverrides(overrides);
         if (resolved.ExecutableName.HasNoValue)
