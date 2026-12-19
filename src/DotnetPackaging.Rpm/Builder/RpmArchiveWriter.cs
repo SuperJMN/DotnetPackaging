@@ -20,7 +20,7 @@ internal static class RpmArchiveWriter
         var payload = CpioArchiveWriter.Build(fileList.Value.Entries);
         var compressedPayload = CompressGzip(payload);
 
-        var rpmMetadata = metadata with { Version = DebRpmPackageVersion.From(metadata.Version) };
+        var rpmMetadata = metadata with { Version = LinuxPackageVersion.ForDebAndRpm(metadata.Version) };
         var header = RpmHeaderWriter.BuildMetadataHeader(rpmMetadata, fileList.Value, payload.Length, compressedPayload);
 
         var signature = RpmHeaderWriter.BuildSignatureHeader(header, compressedPayload);
