@@ -34,7 +34,7 @@ internal static class ArchLayoutBuilder
                 DesktopEntryGenerator.Generate(metadata, executablePath, metadata.InstalledIconName, logger)));
             entries.Add(TextEntry(
                 $"usr/share/metainfo/{metadata.MetainfoFileName}",
-                TextTemplates.AppStream(metadata)));
+                TextTemplates.AppStream(metadata, logger)));
         }
         entries.Add(TextEntry($"usr/bin/{package}", TextTemplates.RunScript(executablePath), executable: true));
         if (metadata.Service.HasValue)

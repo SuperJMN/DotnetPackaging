@@ -6,6 +6,8 @@ using FluentAssertions;
 using Xunit;
 using Xunit.Sdk;
 using System.Runtime.InteropServices;
+using System.Runtime.Versioning;
+using System.Xml.Linq;
 
 namespace DotnetPackaging.E2E.Tests;
 
@@ -22,13 +24,23 @@ public class PackagingTests : IDisposable
         projectPath = Path.Combine(repoRoot, "test", "test-input", "TestApp", "TestApp.csproj");
     }
 
-    [Fact]
-    public async Task Can_create_AppImage()
+    [SupportedOSPlatform("linux")]
+    [Theory]
+    [InlineData("", "https://example.org/main.png", "https://example.org/settings.png")]
+    [InlineData("--screenshot https://example.org/one.png --screenshot https://example.org/two.png --screenshot-urls https://example.org/three.png",
+        "https://example.org/one.png", "https://example.org/two.png", "https://example.org/three.png")]
+    public async Task Can_create_AppImage_from_project_with_project_or_cli_screenshots(string arguments, params string[] expected)
     {
         var output = Path.Combine(temp.Path, "TestApp.AppImage");
-        await ExecutePackagingCommand("appimage", output, "--arch x64");
+        await ExecutePackagingCommand("appimage", output, $"--arch x64 {arguments}");
         File.Exists(output).Should().BeTrue();
         File.Exists(output + ".zsync").Should().BeFalse();
+
+        const string metainfo = "usr/share/metainfo/com.test.app.metainfo.xml";
+        File.SetUnixFileMode(output, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        await Execute(output, $"--appimage-extract {metainfo}", temp.Path);
+        var component = XElement.Load(Path.Combine(temp.Path, "squashfs-root", metainfo));
+        component.Descendants("image").Select(image => image.Value).Should().Equal(expected);
     }
 
     [Fact]

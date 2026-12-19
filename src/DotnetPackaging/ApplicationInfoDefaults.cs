@@ -18,11 +18,14 @@ public static class ApplicationInfoDefaults
 
         var applicationInfoResult = new ApplicationInfoResolver().Resolve(projectFile.FullName, logger: logger);
         return applicationInfoResult.IsSuccess
-            ? ResolveFromApplicationInfo(overrides, applicationInfoResult.Value)
+            ? ResolveFromApplicationInfo(overrides, applicationInfoResult.Value, logger)
             : ResolveWithoutApplicationInfo(overrides, projectFile);
     }
 
-    public static FromDirectoryOptions ResolveFromApplicationInfo(FromDirectoryOptions overrides, ApplicationInfo applicationInfo)
+    public static FromDirectoryOptions ResolveFromApplicationInfo(FromDirectoryOptions overrides, ApplicationInfo applicationInfo) =>
+        ResolveFromApplicationInfo(overrides, applicationInfo, Log.Logger);
+
+    internal static FromDirectoryOptions ResolveFromApplicationInfo(FromDirectoryOptions overrides, ApplicationInfo applicationInfo, ILogger logger)
     {
         if (overrides == null)
         {
@@ -93,6 +96,11 @@ public static class ApplicationInfoDefaults
             ResolveUrl(applicationInfo).Tap(url => resolved.WithHomepage(url));
         }
 
+        if (resolved.ScreenshotUrls.HasNoValue && applicationInfo.AppStreamScreenshots is { } screenshots)
+        {
+            resolved.WithScreenshotUrls(ParseScreenshots(screenshots.Value, logger));
+        }
+
         if (resolved.ExecutableName.HasNoValue)
         {
             resolved.WithExecutableName(applicationInfo.ExecutableName.Value);
@@ -130,6 +138,20 @@ public static class ApplicationInfoDefaults
         }
 
         return resolved;
+    }
+
+    private static List<Uri> ParseScreenshots(string value, ILogger logger)
+    {
+        var urls = new List<Uri>();
+        foreach (var entry in value.Split(';', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (Uri.TryCreate(entry, UriKind.RelativeOrAbsolute, out var url))
+                urls.Add(url);
+            else
+                logger.Warning("Skipping invalid AppStream screenshot URL '{Url}'. Supply an absolute HTTPS URL", entry);
+        }
+
+        return urls;
     }
 
     private static Maybe<Uri> ResolveUrl(ApplicationInfo applicationInfo)

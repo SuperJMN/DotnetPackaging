@@ -9,9 +9,11 @@ public static class TextTemplates
         return $"#!/usr/bin/env sh\n\"{executablePath}\" \"$@\"";
     }
 
-    public static string AppStream(PackageMetadata packageMetadata)
+    public static string AppStream(PackageMetadata packageMetadata) => AppStream(packageMetadata, Log.Logger);
+
+    public static string AppStream(PackageMetadata packageMetadata, ILogger logger)
     {
-        return AppStreamXmlGenerator.GenerateXml(packageMetadata).ToString().ReplaceLineEndings("\n");
+        return AppStreamXmlGenerator.GenerateXml(packageMetadata, logger).ToString().ReplaceLineEndings("\n");
     }
 
     public static string SystemdUnitFile(string executablePath, string workingDirectory, PackageMetadata metadata)

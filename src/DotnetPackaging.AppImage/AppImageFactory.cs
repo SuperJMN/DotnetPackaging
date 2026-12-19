@@ -122,7 +122,7 @@ internal class AppImageFactory
             Maybe.From(iconName),
             logger,
             ("X-AppImage-Version", packageMetadata.Version));
-        var metainfoContent = Utf8ByteSource(TextTemplates.AppStream(packageMetadata));
+        var metainfoContent = Utf8ByteSource(TextTemplates.AppStream(packageMetadata, logger));
 
         var namedByteSourceWithPaths = applicationRoot.ResourcesWithPathsRecursive().ToList();
 

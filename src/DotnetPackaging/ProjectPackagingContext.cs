@@ -75,7 +75,7 @@ public sealed class ProjectPackagingContext
         var withMetadata = new FromDirectoryOptions().ApplyOverrides(overrides);
         ApplicationInfo.Tap(info => withMetadata.WithApplicationInfo(info));
         return ApplicationInfo.HasValue
-            ? ApplicationInfoDefaults.ResolveFromApplicationInfo(withMetadata, ApplicationInfo.Value)
+            ? ApplicationInfoDefaults.ResolveFromApplicationInfo(withMetadata, ApplicationInfo.Value, logger)
             : ApplicationInfoDefaults.ResolveFromProject(withMetadata, ProjectFile, logger);
     }
 

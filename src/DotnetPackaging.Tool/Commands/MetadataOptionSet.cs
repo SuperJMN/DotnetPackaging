@@ -40,7 +40,12 @@ public class MetadataOptionSet
         HomePage = new Option<Uri>("--homepage") { Description = "Home page of the application", Required = false };
         HomePage.CustomParser = OptionsBinder.GetUri;
         License = new Option<string>("--license") { Description = "License of the application", Required = false };
-        ScreenshotUrls = new Option<IEnumerable<Uri>>("--screenshot-urls") { Description = "Screenshot URLs", Required = false };
+        ScreenshotUrls = new Option<IEnumerable<Uri>>("--screenshot", "--screenshot-urls")
+        {
+            Description = "AppStream screenshot HTTPS URL. Overrides project screenshots. Repeat for more images. The first is the default.",
+            Arity = ArgumentArity.OneOrMore,
+            AllowMultipleArgumentsPerToken = true
+        };
         ScreenshotUrls.CustomParser = OptionsBinder.GetUris;
         Summary = new Option<string>("--summary") { Description = "Summary. Short description that should not end in a dot.", Required = false };
         AppId = new Option<string>("--appId") { Description = "Application Id. Usually a Reverse DNS name like com.SomeCompany.SomeApplication", Required = false };

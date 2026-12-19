@@ -170,6 +170,8 @@ Tests
 - test/DotnetPackaging.E2E.Tests: end-to-end packaging tests.
 
 Developer workflow tips
+- AppStream screenshots (AppImage, RPM, Arch)
+  - `from-project` reads `AppStreamScreenshots` as semicolon-separated URLs. Repeat `--screenshot <url>` (alias `--screenshot-urls`) or use `FromDirectoryOptions.WithScreenshotUrls` to replace the list. The first is the default. Publish the images at absolute HTTPS URLs before packaging so `appstreamcli validate` can reach them.
 - Publish input
   - AppImage/Deb/RPM/MSIX/DMG/EXE consume a folder produced by dotnet publish. from-project subcommands invoke DotnetPublisher + ProjectPackagingContext and reuse the same pipelines.
   - For AppImage, ensure an ELF executable is present (self-contained single-file publish is acceptable). If not specified, the first eligible ELF is chosen.

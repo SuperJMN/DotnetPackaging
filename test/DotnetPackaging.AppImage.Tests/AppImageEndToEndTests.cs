@@ -164,6 +164,7 @@ public class AppImageEndToEndTests
         result.Should().Succeed();
         sink.Events.Should().Contain(logEvent => logEvent.Level == LogEventLevel.Warning
                                                  && logEvent.RenderMessage().Contains("description"));
+        sink.Events.Should().NotContain(logEvent => logEvent.RenderMessage().Contains("screenshot", StringComparison.OrdinalIgnoreCase));
     }
 
     [Fact]
@@ -230,6 +231,27 @@ public class AppImageEndToEndTests
             + "<screenshot type=\"default\"><image>https://example.com/main%20window.png</image></screenshot>"
             + "<screenshot><image>https://example.com/settings.png</image></screenshot>"
             + "</screenshots>");
+    }
+
+    [Fact]
+    public async Task Pack_warns_only_for_screenshots_without_an_absolute_https_url()
+    {
+        var sink = new CollectingSink();
+        using var logger = new LoggerConfiguration().WriteTo.Sink(sink).CreateLogger();
+        var metadata = new AppImagePackagerMetadata();
+        metadata.PackageOptions.WithScreenshotUrls([
+            new Uri("https://example.org/main.png"),
+            new Uri("http://example.org/settings.png"),
+            new Uri("relative.png", UriKind.Relative)
+        ]);
+
+        var result = await new AppImagePackager(new FakeRuntimeProvider(FakeRuntime)).Pack(Helpers.CreateApplicationRoot(), metadata, logger);
+
+        result.Should().Succeed();
+        var warnings = sink.Events.Where(e => e.Level == LogEventLevel.Warning).Select(e => e.RenderMessage());
+        warnings.Should().Contain(message => message.Contains("http://example.org/settings.png") && message.Contains("HTTPS"));
+        warnings.Should().Contain(message => message.Contains("relative.png") && message.Contains("HTTPS"));
+        warnings.Should().NotContain(message => message.Contains("https://example.org/main.png"));
     }
 
     [Fact]

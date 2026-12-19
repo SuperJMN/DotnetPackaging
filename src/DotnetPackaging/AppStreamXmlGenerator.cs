@@ -8,7 +8,9 @@ namespace DotnetPackaging;
 /// </summary>
 public static class AppStreamXmlGenerator
 {
-    public static XElement GenerateXml(PackageMetadata options)
+    public static XElement GenerateXml(PackageMetadata options) => GenerateXml(options, Log.Logger);
+
+    internal static XElement GenerateXml(PackageMetadata options, ILogger logger)
     {
         return new XElement("component",
             new XAttribute("type", "desktop-application"),
@@ -22,7 +24,7 @@ public static class AppStreamXmlGenerator
             new XElement("launchable", new XAttribute("type", "desktop-id"), options.DesktopFileName),
             Optional(options.Homepage, homepage => new XElement("url", new XAttribute("type", "homepage"), homepage.OriginalString)),
             Optional(options.Vendor, vendor => new XElement("developer_name", vendor)),
-            Optional(options.ScreenshotUrls.Map(urls => urls.ToList()).Where(urls => urls.Count > 0), Screenshots),
+            Optional(options.ScreenshotUrls.Map(urls => urls.ToList()).Where(urls => urls.Count > 0), urls => Screenshots(urls, logger)),
             new XElement("provides", new XElement("id", options.DesktopFileName)));
     }
 
@@ -33,8 +35,11 @@ public static class AppStreamXmlGenerator
     }
 
     // AppStream requires exactly one default screenshot
-    private static XElement Screenshots(List<Uri> urls)
+    private static XElement Screenshots(List<Uri> urls, ILogger logger)
     {
+        foreach (var url in urls.Where(url => !url.IsAbsoluteUri || url.Scheme != Uri.UriSchemeHttps))
+            logger.Warning("AppStream screenshot '{Url}' should use an absolute HTTPS URL", url.OriginalString);
+
         return new XElement("screenshots",
             urls.Select((url, index) => new XElement("screenshot",
                 index == 0 ? new XAttribute("type", "default") : null,

@@ -159,7 +159,7 @@ public class OptionsBinder
         var uris = new List<Uri>();
         foreach (var token in result.Tokens)
         {
-            if (Uri.TryCreate(token.Value, UriKind.Absolute, out var uri))
+            if (Uri.TryCreate(token.Value, UriKind.RelativeOrAbsolute, out var uri))
             {
                 uris.Add(uri);
             }
