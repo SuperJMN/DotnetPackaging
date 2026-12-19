@@ -6,13 +6,11 @@ namespace DotnetPackaging.AppImage.Core;
 
 internal static class SquashFS
 {
-    public static async Task<Result<IByteSource>> Create(UnixDirectory container)
+    public static async Task<Result<byte[]>> Create(UnixDirectory container)
     {
         var root = await ToNode(container).ConfigureAwait(false);
 
-        return root
-            .Bind(directory => Result.Try(() => SquashFsImage.Create(directory, DateTimeOffset.UtcNow)))
-            .Map(bytes => ByteSource.FromBytes(bytes));
+        return root.Bind(directory => Result.Try(() => SquashFsImage.Create(directory, DateTimeOffset.UtcNow)));
     }
 
     private static async Task<Result<SquashFsDirectory>> ToNode(UnixDirectory unixDir)

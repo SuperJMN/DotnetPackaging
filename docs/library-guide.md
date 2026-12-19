@@ -175,7 +175,9 @@ The first URL is the default screenshot. An empty list suppresses screenshots. P
 
 ### AppImage update information and `.zsync`
 
-Set `AppImageOptions.UpdateInformation` so tools such as AppImageUpdate can update the AppImage in place. The string is embedded in the runtime's `.upd_info` section, and `PackProject` and `PackPublishedProject` also write `<outputPath>.zsync` beside the AppImage (its `Filename` and `URL` are the AppImage's file name, in the format of `zsyncmake` 0.6.2). Without update information nothing changes and no `.zsync` is written.
+When the runtime has a `.digest_md5` section, the AppImage includes an `appimagetool`-compatible checksum. It covers the runtime with any update information and the SquashFS payload.
+
+Set `AppImageOptions.UpdateInformation` so tools such as AppImageUpdate can update the AppImage in place. The string is embedded in the runtime's `.upd_info` section, and `PackProject` and `PackPublishedProject` also write `<outputPath>.zsync` beside the finished AppImage (its `Filename` and `URL` are the AppImage's file name, in the format of `zsyncmake` 0.6.2). Without update information no `.zsync` is written.
 
 ```csharp
 using DotnetPackaging.AppImage;

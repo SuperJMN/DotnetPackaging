@@ -1,22 +1,19 @@
 using System.Buffers.Binary;
 using System.Text;
-using CSharpFunctionalExtensions;
-using DotnetPackaging.AppImage.Core;
-using Zafiro.DivineBytes;
 
 namespace DotnetPackaging.AppImage.Tests;
 
 /// <summary>
-/// A small little-endian ELF file shaped like an AppImage runtime: a data section placed at a file offset that differs
-/// from its address (as in the aarch64 runtime), a section name table and the section header table.
+/// A small little-endian ELF file with data sections whose file offsets differ from their addresses
+/// (as in the aarch64 runtime), a section name table and the section header table.
 /// </summary>
 internal sealed class SyntheticElf
 {
     public const int SectionOffset = 0x1000;
     private const long SectionAddress = 0x401000 + 0x10000;
-    private const int NamesOffset = 0x2000;
-    private const int HeadersOffset = 0x2100;
-    private const int Size = 0x2300;
+    private const int NamesOffset = 0x6000;
+    private const int HeadersOffset = 0x6100;
+    private const int Size = 0x6300;
     private const uint ProgBits = 1;
     private const uint StringTable = 3;
 
@@ -29,19 +26,33 @@ internal sealed class SyntheticElf
 
     public static SyntheticElf Create(int bits, string sectionName = ".upd_info", int sectionSize = 1024)
     {
-        var bytes = new byte[Size];
-        Array.Fill(bytes, (byte)0xCC);
-        Array.Clear(bytes, SectionOffset, sectionSize);
+        return WithSections(bits, (sectionName, SectionOffset, sectionSize));
+    }
 
-        var names = Encoding.ASCII.GetBytes($"\0{sectionName}\0.shstrtab\0");
-        names.CopyTo(bytes, NamesOffset);
-        var shstrtabName = 1 + sectionName.Length + 1;
+    public static SyntheticElf WithSections(int bits, params (string Name, int Offset, int Size)[] sections)
+    {
+        var bytes = new byte[Size];
+        for (var index = 64; index < NamesOffset; index++)
+        {
+            bytes[index] = (byte)(index % 251);
+        }
 
         WriteIdentification(bytes, bits);
         var headerSize = bits == 64 ? 64 : 40;
-        WriteFileHeader(bytes, bits, headerSize);
-        WriteSectionHeader(bytes, bits, HeadersOffset + headerSize, 1, ProgBits, SectionAddress, SectionOffset, sectionSize);
-        WriteSectionHeader(bytes, bits, HeadersOffset + 2 * headerSize, (uint)shstrtabName, StringTable, 0, NamesOffset, names.Length);
+        WriteFileHeader(bytes, bits, headerSize, (ushort)(sections.Length + 2));
+        var names = "\0";
+        var header = HeadersOffset + headerSize;
+        foreach (var (name, offset, size) in sections)
+        {
+            Array.Clear(bytes, offset, size);
+            WriteSectionHeader(bytes, bits, header, (uint)names.Length, ProgBits, SectionAddress + offset - SectionOffset, offset, size);
+            header += headerSize;
+            names += name + "\0";
+        }
+
+        var table = Encoding.ASCII.GetBytes(names + ".shstrtab\0");
+        table.CopyTo(bytes, NamesOffset);
+        WriteSectionHeader(bytes, bits, header, (uint)names.Length, StringTable, 0, NamesOffset, table.Length);
 
         return new SyntheticElf(bytes);
     }
@@ -66,7 +77,7 @@ internal sealed class SyntheticElf
         bytes[6] = 1;
     }
 
-    private static void WriteFileHeader(byte[] bytes, int bits, int sectionHeaderSize)
+    private static void WriteFileHeader(byte[] bytes, int bits, int sectionHeaderSize, ushort count)
     {
         var span = bytes.AsSpan();
         BinaryPrimitives.WriteUInt16LittleEndian(span[16..], 2);
@@ -78,16 +89,16 @@ internal sealed class SyntheticElf
             BinaryPrimitives.WriteUInt64LittleEndian(span[40..], HeadersOffset);
             BinaryPrimitives.WriteUInt16LittleEndian(span[52..], 64);
             BinaryPrimitives.WriteUInt16LittleEndian(span[58..], (ushort)sectionHeaderSize);
-            BinaryPrimitives.WriteUInt16LittleEndian(span[60..], 3);
-            BinaryPrimitives.WriteUInt16LittleEndian(span[62..], 2);
+            BinaryPrimitives.WriteUInt16LittleEndian(span[60..], count);
+            BinaryPrimitives.WriteUInt16LittleEndian(span[62..], (ushort)(count - 1));
             return;
         }
 
         BinaryPrimitives.WriteUInt32LittleEndian(span[32..], HeadersOffset);
         BinaryPrimitives.WriteUInt16LittleEndian(span[40..], 52);
         BinaryPrimitives.WriteUInt16LittleEndian(span[46..], (ushort)sectionHeaderSize);
-        BinaryPrimitives.WriteUInt16LittleEndian(span[48..], 3);
-        BinaryPrimitives.WriteUInt16LittleEndian(span[50..], 2);
+        BinaryPrimitives.WriteUInt16LittleEndian(span[48..], count);
+        BinaryPrimitives.WriteUInt16LittleEndian(span[50..], (ushort)(count - 1));
     }
 
     private static void WriteSectionHeader(byte[] bytes, int bits, int at, uint name, uint type, long address, long offset, long size)

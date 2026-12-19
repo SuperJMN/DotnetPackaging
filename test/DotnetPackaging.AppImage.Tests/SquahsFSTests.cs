@@ -71,7 +71,7 @@ public class SquashFSTests
     {
         var result = await SquashFS.Create(root);
         result.Should().Succeed();
-        return (await result.Value.ReadAll()).Value;
+        return result.Value;
     }
 
     private static UnixDirectory Directory(string name, IEnumerable<object> children)
