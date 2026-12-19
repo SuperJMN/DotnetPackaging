@@ -15,6 +15,7 @@ public class AppImageOutputTests : IDisposable
     private const string GitHubUpdateInformation = "gh-releases-zsync|SuperJMN|Sample|latest|Sample-*-x86_64.AppImage.zsync";
     // Inside the runtime's padding, away from its headers and its .upd_info section
     private const int PackCounterOffset = 0x800;
+    private const int DigestOffset = 0x1600;
     private readonly string directory = Directory.CreateTempSubdirectory("appimage-output-").FullName;
     private readonly SyntheticElf runtime = SyntheticElf.Create(64);
 
@@ -39,6 +40,9 @@ public class AppImageOutputTests : IDisposable
 
         result.Should().Succeed();
         var appImage = await File.ReadAllBytesAsync(output);
+        appImage.Skip(SyntheticElf.SectionOffset).Take(GitHubUpdateInformation.Length + 1)
+            .Should().Equal(Encoding.UTF8.GetBytes(GitHubUpdateInformation + "\0"));
+        appImage[DigestOffset..(DigestOffset + 16)].Should().Equal(ExpectedDigest(appImage));
         var headers = ZsyncHeaders(await File.ReadAllBytesAsync(output + ".zsync"));
         headers.Should().Contain(new Dictionary<string, string>
         {
@@ -50,13 +54,15 @@ public class AppImageOutputTests : IDisposable
     }
 
     [Fact]
-    public async Task PackPublishedProject_writes_no_zsync_file_without_update_information()
+    public async Task PackPublishedProject_writes_the_digest_but_no_zsync_file_without_update_information()
     {
         var output = Path.Combine(directory, "Sample-1.0.0-x86_64.AppImage");
 
-        var result = await PackPublishedProject(output, new AppImagePackagerMetadata());
+        var result = await PackPublishedProject(output, new AppImagePackagerMetadata(), RuntimeThatChangesOnEveryPack());
 
         result.Should().Succeed();
+        var appImage = await File.ReadAllBytesAsync(output);
+        appImage[DigestOffset..(DigestOffset + 16)].Should().Equal(ExpectedDigest(appImage));
         Directory.GetFiles(directory).Select(Path.GetFileName).Should().BeEquivalentTo("Sample.csproj", "Sample-1.0.0-x86_64.AppImage");
     }
 
@@ -87,10 +93,20 @@ public class AppImageOutputTests : IDisposable
         var packs = 0;
         return new FakeRuntimeProvider(() =>
         {
-            var bytes = runtime.Bytes.ToArray();
+            var bytes = SyntheticElf.WithSections(64, (".upd_info", SyntheticElf.SectionOffset, 1024), (".digest_md5", DigestOffset, 16)).Bytes;
             BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(PackCounterOffset), ++packs);
             return bytes;
         });
+    }
+
+    // For this runtime appimagetool retains the previous 4 KiB block's bytes in the digest slot and past EOF.
+    private static byte[] ExpectedDigest(byte[] appImage)
+    {
+        var input = new byte[(appImage.Length + 4095) / 4096 * 4096];
+        appImage.CopyTo(input, 0);
+        Array.Copy(input, DigestOffset - 4096, input, DigestOffset, 16);
+        Array.Copy(input, appImage.Length - 4096, input, appImage.Length, input.Length - appImage.Length);
+        return MD5.HashData(input);
     }
 
     private string CreateProject()

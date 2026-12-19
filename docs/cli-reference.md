@@ -189,7 +189,7 @@ Subcommands:
 - `dotnetpackager appimage appdir --directory <publish-dir> --output-dir <appdir>` — generate an AppDir without packing `.AppImage`.
 - `dotnetpackager appimage from-appdir --directory <appdir> --output <file.AppImage> [--executable-relative-path usr/bin/MyApp]` — pack an existing AppDir.
 
-Downloads the official AppImageKit runtime for the target architecture automatically (no `linuxdeploy` or `appimagetool` required).
+Downloads the official AppImageKit runtime for the target architecture automatically (no `linuxdeploy` or `appimagetool` required). Each AppImage carries the `appimagetool`-compatible MD5 checksum in the runtime's `.digest_md5` section. The packager writes it after any update information and before generating the `.zsync` file.
 
 #### Update information and `.zsync`
 
@@ -201,7 +201,7 @@ Downloads the official AppImageKit runtime for the target architecture automatic
   - `zsync|<https://example.com/MyApp-x86_64.AppImage.zsync>`
   - `gh-releases-zsync|<owner>|<repo>|<release: latest or a tag>|<zsync file name pattern, e.g. MyApp-*-x86_64.AppImage.zsync>`
   - `pling-v1-zsync|<product id>|<AppImage file name pattern, e.g. MyApp-*-stable-x86_64.AppImage>` — Pling makes the `.zsync` of every uploaded file itself, so upload only the AppImage there, not the generated `.zsync`.
-- Without `--update-information` the AppImage is the same as before and no `.zsync` file is written.
+- Without `--update-information` the AppImage still carries the checksum and no `.zsync` file is written.
 
 ```bash
 dotnetpackager appimage from-project \
