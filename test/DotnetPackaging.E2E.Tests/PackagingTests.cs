@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using System.Formats.Tar;
+using SharpCompress.Compressors.ZStandard;
 using System.Security.Cryptography;
 using System.CommandLine.Parsing;
 using DotnetPackaging.Tool.Commands;
@@ -6,7 +8,6 @@ using FluentAssertions;
 using Xunit;
 using Xunit.Sdk;
 using System.Runtime.InteropServices;
-using System.Runtime.Versioning;
 using System.Xml.Linq;
 
 namespace DotnetPackaging.E2E.Tests;
@@ -24,23 +25,13 @@ public class PackagingTests : IDisposable
         projectPath = Path.Combine(repoRoot, "test", "test-input", "TestApp", "TestApp.csproj");
     }
 
-    [SupportedOSPlatform("linux")]
-    [Theory]
-    [InlineData("", "https://example.org/main.png", "https://example.org/settings.png")]
-    [InlineData("--screenshot https://example.org/one.png --screenshot https://example.org/two.png --screenshot-urls https://example.org/three.png",
-        "https://example.org/one.png", "https://example.org/two.png", "https://example.org/three.png")]
-    public async Task Can_create_AppImage_from_project_with_project_or_cli_screenshots(string arguments, params string[] expected)
+    [Fact]
+    public async Task Can_create_AppImage()
     {
         var output = Path.Combine(temp.Path, "TestApp.AppImage");
-        await ExecutePackagingCommand("appimage", output, $"--arch x64 {arguments}");
+        await ExecutePackagingCommand("appimage", output, "--arch x64");
         File.Exists(output).Should().BeTrue();
         File.Exists(output + ".zsync").Should().BeFalse();
-
-        const string metainfo = "usr/share/metainfo/com.test.app.metainfo.xml";
-        File.SetUnixFileMode(output, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-        await Execute(output, $"--appimage-extract {metainfo}", temp.Path);
-        var component = XElement.Load(Path.Combine(temp.Path, "squashfs-root", metainfo));
-        component.Descendants("image").Select(image => image.Value).Should().Equal(expected);
     }
 
     [Fact]
@@ -65,6 +56,36 @@ public class PackagingTests : IDisposable
         var output = Path.Combine(temp.Path, "TestApp.exe");
         await ExecutePackagingCommand("exe", output, "--arch x64");
         File.Exists(output).Should().BeTrue();
+    }
+
+    [Theory]
+    [InlineData(new string[] { }, "https://example.org/main.png", "https://example.org/settings.png")]
+    [InlineData(new[] { "--screenshot", "https://example.org/one.png", "--screenshot", "https://example.org/two.png",
+        "--screenshot-urls", "https://example.org/three.png", "https://example.org/four.png" },
+        "https://example.org/one.png", "https://example.org/two.png", "https://example.org/three.png", "https://example.org/four.png")]
+    public async Task From_project_uses_project_screenshots_unless_overridden(string[] arguments, params string[] expected)
+    {
+        var output = Path.Combine(temp.Path, "TestApp.pkg.tar.zst");
+        var command = ArchCommand.GetCommand().Parse(["from-project", "--project", projectPath, "--output", output, "--arch", "x64", .. arguments]);
+        command.Errors.Should().BeEmpty();
+        await command.InvokeAsync();
+
+        var extracted = Directory.CreateDirectory(Path.Combine(temp.Path, "extracted"));
+        await using var archive = new DecompressionStream(File.OpenRead(output));
+        await TarFile.ExtractToDirectoryAsync(archive, extracted.FullName, overwriteFiles: false);
+        var component = XElement.Load(Path.Combine(extracted.FullName, "usr/share/metainfo/com.test.app.metainfo.xml"));
+        component.Descendants("image").Select(image => image.Value).Should().Equal(expected);
+    }
+
+    [Theory]
+    [InlineData("--screenshot", "", "--screenshot", "https://example.org/main.png")]
+    [InlineData("--screenshot", "   ")]
+    [InlineData("--screenshot", "https://example.org/main.png", "--screeshot", "https://example.org/settings.png")]
+    public void Screenshot_arguments_reject_empty_values_and_unknown_options(params string[] arguments)
+    {
+        var command = AppImageCommand.GetCommand().Parse(["from-project", "--project", projectPath, "--output", "TestApp.AppImage", .. arguments]);
+
+        command.Errors.Should().NotBeEmpty();
     }
 
     [Theory]
