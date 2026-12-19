@@ -217,7 +217,7 @@ public static class BuildUtils
     {
         return DeriveDefaultPackageName(source)
             .TapNoValue(() => log.Warning(
-                "Could not derive a package name from '{Source}': falling back to '{FallbackPackage}'. Set an explicit package name (WithPackage) to override it",
+                "Could not derive a package name from '{Source}': falling back to '{FallbackPackage}'. Use --package or WithPackage to override it",
                 source,
                 DefaultPackageName))
             .GetValueOrDefault(DefaultPackageName);

@@ -30,6 +30,10 @@ public static class OptionsMixin
         {
             setup.WithName(options.Name.Value);
         }
+        if (options.Package.HasValue)
+        {
+            setup.WithPackage(options.Package.Value);
+        }
         if (options.StartupWmClass.HasValue)
         {
             setup.WithStartupWmClass(options.StartupWmClass.Value);

@@ -14,10 +14,12 @@ public static class ArchCommand
     public static Command GetCommand()
     {
         var serviceOptions = new ServiceOptionSet();
+        var metadata = new MetadataOptionSet(includePackage: true);
         var commands = CommandFactory.CreateCommand(
             "arch",
             "Arch Linux package",
             ".pkg.tar.zst",
+            metadata,
             CreateArch,
             "Create an Arch Linux package suitable for pacman, Arch, and Omarchy.",
             null,
@@ -25,7 +27,7 @@ public static class ArchCommand
             "pack-arch");
         serviceOptions.AddTo(commands.Root);
         serviceOptions.AddTo(commands.FromDirectory);
-        AddFromProjectSubcommand(commands.Root, serviceOptions);
+        AddFromProjectSubcommand(commands.Root, metadata, serviceOptions);
         return commands.Root;
     }
 
@@ -44,9 +46,8 @@ public static class ArchCommand
             .WriteResult();
     }
 
-    private static void AddFromProjectSubcommand(Command command, ServiceOptionSet serviceOptions)
+    private static void AddFromProjectSubcommand(Command command, MetadataOptionSet metadata, ServiceOptionSet serviceOptions)
     {
-        var metadata = new MetadataOptionSet();
         var project = new ProjectOptionSet(".pkg.tar.zst");
         var fromProject = new Command("from-project")
         {

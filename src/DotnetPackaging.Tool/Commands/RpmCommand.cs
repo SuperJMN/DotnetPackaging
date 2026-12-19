@@ -13,11 +13,13 @@ public static class RpmCommand
     public static Command GetCommand()
     {
         var serviceOptions = new ServiceOptionSet();
+        var metadata = new MetadataOptionSet(includePackage: true);
 
         var commands = CommandFactory.CreateCommand(
             "rpm",
             "RPM package",
             ".rpm",
+            metadata,
             CreateRpm,
             "Create an RPM (.rpm) package suitable for Fedora, openSUSE, and other RPM-based distributions.",
             null,
@@ -27,7 +29,7 @@ public static class RpmCommand
         serviceOptions.AddTo(commands.Root);
         serviceOptions.AddTo(commands.FromDirectory);
 
-        AddFromProjectSubcommand(commands.Root, serviceOptions);
+        AddFromProjectSubcommand(commands.Root, metadata, serviceOptions);
         return commands.Root;
     }
 
@@ -46,9 +48,8 @@ public static class RpmCommand
             .WriteResult();
     }
 
-    private static void AddFromProjectSubcommand(Command rpmCommand, ServiceOptionSet serviceOptions)
+    private static void AddFromProjectSubcommand(Command rpmCommand, MetadataOptionSet metadata, ServiceOptionSet serviceOptions)
     {
-        var metadata = new MetadataOptionSet();
         var project = new ProjectOptionSet(".rpm");
 
         var fromProject = new Command("from-project") { Description = "Publish a .NET project and build an RPM from the published output (no code duplication; library drives the pipeline)." };
