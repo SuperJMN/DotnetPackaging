@@ -254,6 +254,8 @@ Subcommands:
 
 Produces a standard `.pkg.tar.zst` with `.PKGINFO`, launcher, desktop/AppStream metadata and the published application under `/opt/<package>`. Install it with `pacman -U <file>` on Arch or Omarchy. No `makepkg` or PKGBUILD is required. The `--service` options documented above are also supported.
 
+Run `pacman -Qkk <package>` after installation to check the installed files against the package's gzip-compressed `.MTREE` manifest. Desktop and service packages both include it.
+
 `--version` (SemVer) becomes `pkgver` so that pacman sorts prereleases before their release: the prerelease is attached without its hyphen (`1.0.0-beta.2` → `1.0.0beta.2`), a prerelease that starts with a digit gets an `A` marker (`1.0.0-1` → `1.0.0A1`), hyphens inside it become dots, and build metadata (`+...`) is dropped. `pkgrel` is always `1`.
 
 ---

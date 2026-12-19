@@ -10,6 +10,7 @@ Every format supported by `dotnetpackager` is also available as a standalone NuG
 | `DotnetPackaging.AppImage` | `AppImagePackager` (`.AppImage` and AppDir) |
 | `DotnetPackaging.Deb` | `DebPackager` (`.deb`) |
 | `DotnetPackaging.Rpm` | `RpmPackager` (`.rpm`) |
+| `DotnetPackaging.Arch` | `ArchPackager` (`.pkg.tar.zst` with a gzip-compressed `.MTREE` for `pacman -Qkk`) |
 | `DotnetPackaging.Dmg` | `DmgPackager` (`.dmg` with HFS+ and UDIF) |
 | `DotnetPackaging.Msix` | `MsixPackager` (`.msix` with manifest generation & signing) |
 | `DotnetPackaging.Exe` | `ExePackager` (`.exe` self-extracting installer & Authenticode signing) |
