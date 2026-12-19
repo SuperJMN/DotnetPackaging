@@ -40,6 +40,18 @@ internal static class InMemoryDeb
         return TarArchiveReader.ReadEntries(deb.Single(entry => entry.Name == member).Data);
     }
 
+    public static async Task<IDictionary<string, string>> ControlFields(FromDirectoryOptions options)
+    {
+        var controlTar = Tar(await Pack(options), "control.tar");
+        var control = Encoding.UTF8.GetString(controlTar.Single(entry => entry.Name == "control").Data);
+
+        return control
+            .Split('\n', StringSplitOptions.RemoveEmptyEntries)
+            .Select(line => line.Split(": ", 2, StringSplitOptions.None))
+            .Where(parts => parts.Length == 2)
+            .ToDictionary(parts => parts[0], parts => parts[1], StringComparer.OrdinalIgnoreCase);
+    }
+
     private static byte[] CreateElfStub()
     {
         var bytes = new byte[64];

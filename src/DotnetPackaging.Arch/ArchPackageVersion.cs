@@ -19,10 +19,7 @@ internal static class ArchPackageVersion
 
     public static string From(string semVer)
     {
-        var withoutBuild = semVer.Split('+', 2)[0];
-        var parts = withoutBuild.Split('-', 2);
-        var release = parts[0];
-        var prerelease = parts.Length > 1 ? parts[1].Replace('-', '.') : string.Empty;
+        var (release, prerelease) = LinuxPackageVersion.Split(semVer);
         if (prerelease.Length == 0)
         {
             return release;

@@ -222,6 +222,10 @@ Subcommands:
 
 Both are 100% managed .NET implementations (no `dpkg-deb` or `rpmbuild` required). Applications are installed under `/opt/<package>` with launcher wrappers and `.desktop` entries (or systemd unit files when `--service` is enabled). RPM packages intentionally do not own system directories such as `/usr` or `/usr/bin` to avoid filesystem conflicts on Fedora/RHEL/openSUSE.
 
+Both formats convert SemVer prereleases in `--version` to use `~` so that dpkg and RPM sort each prerelease before its stable release. Hyphens inside the prerelease become dots, and build metadata is dropped. For example, `1.0.0-rc.1+build.5` becomes `1.0.0~rc.1`, `1.0.0-x-y.z` becomes `1.0.0~x.y.z`, and `1.0.0+build.5` becomes `1.0.0`. RPM keeps `Release` set to `1`.
+
+The package manager still determines the order among prereleases. RPM sorts numeric segments after alphabetic ones, so `1.0.0~beta` precedes `1.0.0~1` on RPM. Debian and SemVer put the numeric prerelease first.
+
 #### Systemd service options (`deb`, `rpm`, and `arch`)
 
 | Option | Default | Description |
@@ -254,6 +258,8 @@ Subcommands:
 - `dotnetpackager arch from-directory`
 
 Produces a standard `.pkg.tar.zst` with `.PKGINFO`, launcher, desktop/AppStream metadata and the published application under `/opt/<package>`. Install it with `pacman -U <file>` on Arch or Omarchy. No `makepkg` or PKGBUILD is required. The `--service` options documented above are also supported.
+
+Run `pacman -Qkk <package>` after installation to check the installed files against the package's gzip-compressed `.MTREE` manifest. Desktop and service packages both include it.
 
 `--version` (SemVer) becomes `pkgver` so that pacman sorts prereleases before their release: the prerelease is attached without its hyphen (`1.0.0-beta.2` → `1.0.0beta.2`), a prerelease that starts with a digit gets an `A` marker (`1.0.0-1` → `1.0.0A1`), hyphens inside it become dots, and build metadata (`+...`) is dropped. `pkgrel` is always `1`.
 

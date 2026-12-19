@@ -10,6 +10,7 @@ Every format supported by `dotnetpackager` is also available as a standalone NuG
 | `DotnetPackaging.AppImage` | `AppImagePackager` (`.AppImage` and AppDir) |
 | `DotnetPackaging.Deb` | `DebPackager` (`.deb`) |
 | `DotnetPackaging.Rpm` | `RpmPackager` (`.rpm`) |
+| `DotnetPackaging.Arch` | `ArchPackager` (`.pkg.tar.zst` with a gzip-compressed `.MTREE` for `pacman -Qkk`) |
 | `DotnetPackaging.Dmg` | `DmgPackager` (`.dmg` with HFS+ and UDIF) |
 | `DotnetPackaging.Msix` | `MsixPackager` (`.msix` with manifest generation & signing) |
 | `DotnetPackaging.Exe` | `ExePackager` (`.exe` self-extracting installer & Authenticode signing) |
@@ -64,6 +65,8 @@ The same `PackProject` / `FromProject` pattern is available on:
 - `DmgPackager` (`metadata => { metadata.VolumeName = Maybe.From("My App"); metadata.BundleIdentifier = Maybe.From("com.example.myapp"); }`)
 - `ExePackager` (`metadata => { metadata.Vendor = Maybe.From("Example Co."); metadata.PfxPath = Maybe.From("./cert.pfx"); }`)
 - `MsixPackager` (`metadata => { metadata.DisplayName = "My App"; metadata.Version = "1.0.0.0"; }`)
+
+For Debian and RPM packages, `WithVersion("1.0.0-beta.2+build.5")` writes `1.0.0~beta.2` so the package manager can upgrade to `1.0.0`. Hyphens within a prerelease become dots, and build metadata is omitted.
 
 > **Note:** When `publish.SelfContained` is `true` (the default), you must set `publish.Rid` (for example `"linux-x64"`, `"osx-arm64"`, or `"win-x64"`).
 

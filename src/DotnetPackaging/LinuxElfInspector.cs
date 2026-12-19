@@ -30,8 +30,8 @@ public static class LinuxElfInspector
         var fileClass = bytes[4]; // 1 = ELF32, 2 = ELF64
         var dataEncoding = bytes[5]; // 0 = inválido, 1 = Little Endian, 2 = Big Endian
 
-        int architectureOffset = fileClass == 2 ? 18 : 16;
-        var architecture = BitConverter.ToUInt16(bytes, architectureOffset);
+        // In both ELF32 and ELF64, e_machine follows the 16-byte identification and 2-byte e_type.
+        var architecture = BitConverter.ToUInt16(bytes, 18);
         if (dataEncoding == 2) // Si es Big Endian, invertimos los bytes
         {
             architecture = (ushort)((architecture >> 8) | (architecture << 8));
