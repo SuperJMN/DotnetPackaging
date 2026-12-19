@@ -75,7 +75,7 @@ public sealed class DotnetPublisher : IPublisher
 
             logger.Information("dotnet publish completed for {ProjectPath}", request.ProjectPath);
 
-            var name = await DeriveName(request.ProjectPath);
+            var name = await DeriveName(request.ProjectPath, request.Framework);
             logger.Information("Publish succeeded for {ProjectPath} (Name: {Name})", request.ProjectPath, name.GetValueOrDefault("unknown"));
 
             return Result.Success<IDisposableContainer>(new DisposableDirectoryContainer(outputDir, logger.GetValueOrDefault(Log.Logger)));
@@ -91,12 +91,15 @@ public sealed class DotnetPublisher : IPublisher
         }
     }
 
-    private async Task<Maybe<string>> DeriveName(string projectPath)
+    private async Task<Maybe<string>> DeriveName(string projectPath, string? framework)
     {
         try
         {
             // Try to get AssemblyName from project properties
-            var assemblyNameResult = await command.Execute("dotnet", $"msbuild \"{projectPath}\" -getProperty:AssemblyName");
+            var args = $"msbuild \"{projectPath}\" -getProperty:AssemblyName";
+            if (!string.IsNullOrWhiteSpace(framework))
+                args += $" -p:TargetFramework={QuoteValue(framework)}";
+            var assemblyNameResult = await command.Execute("dotnet", args);
             if (assemblyNameResult.IsSuccess)
             {
                 var output = string.Join("", assemblyNameResult.Value).Trim();
@@ -207,6 +210,8 @@ public sealed class DotnetPublisher : IPublisher
         return string.Join(Environment.NewLine, lastLines);
     }
 
+    private static string QuoteValue(string value) => $"\"{value.Replace("\"", "\\\"")}\"";
+
     private static string BuildArgs(ProjectPublishRequest r, string outputDir)
     {
         var sb = new System.Text.StringBuilder();
@@ -214,6 +219,11 @@ public sealed class DotnetPublisher : IPublisher
         sb.Append($"-c {r.Configuration} ");
         sb.Append("-m:1 ");
         sb.Append("/nr:false ");
+
+        if (!string.IsNullOrWhiteSpace(r.Framework))
+        {
+            sb.Append($"--framework {QuoteValue(r.Framework)} ");
+        }
 
         if (r.Rid.HasValue)
         {
@@ -228,8 +238,7 @@ public sealed class DotnetPublisher : IPublisher
         {
             foreach (var kv in r.MsBuildProperties)
             {
-                var val = kv.Value.Replace("\"", "\\\"");
-                sb.Append($" /p:{kv.Key}=\"{val}\"");
+                sb.Append($" /p:{kv.Key}={QuoteValue(kv.Value)}");
             }
         }
         sb.Append($" -o \"{outputDir}\"");

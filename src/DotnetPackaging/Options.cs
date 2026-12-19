@@ -5,6 +5,7 @@ namespace DotnetPackaging;
 public class Options
 {
     public Maybe<string> Name { get; set; }
+    public Maybe<string> Package { get; set; }
     public Maybe<string> Id { get; set; }
     public Maybe<string> Version { get; set; }
     public Maybe<string> Vendor { get; set; }

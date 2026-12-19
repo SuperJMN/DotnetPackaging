@@ -10,6 +10,7 @@ Every format supported by `dotnetpackager` is also available as a standalone NuG
 | `DotnetPackaging.AppImage` | `AppImagePackager` (`.AppImage` and AppDir) |
 | `DotnetPackaging.Deb` | `DebPackager` (`.deb`) |
 | `DotnetPackaging.Rpm` | `RpmPackager` (`.rpm`) |
+| `DotnetPackaging.Arch` | `ArchPackager` (`.pkg.tar.zst` with a gzip-compressed `.MTREE` for `pacman -Qkk`) |
 | `DotnetPackaging.Dmg` | `DmgPackager` (`.dmg` with HFS+ and UDIF) |
 | `DotnetPackaging.Msix` | `MsixPackager` (`.msix` with manifest generation & signing) |
 | `DotnetPackaging.Exe` | `ExePackager` (`.exe` self-extracting installer & Authenticode signing) |
@@ -57,6 +58,8 @@ if (result.IsFailure)
 }
 ```
 
+For a multi-target project, set `publish.Framework = "net10.0";` in the publish callback to select one entry from `TargetFrameworks`. This passes `--framework` to `dotnet publish` and applies the same target when reading conditional project metadata. Leave it unset for a single-target project.
+
 The same `PackProject` / `FromProject` pattern is available on:
 - `AppImagePackager` (`options => options.PackageOptions.WithVersion("1.0.0")`)
 - `DebPackager` (`options => options.WithVersion("1.0.0")`)
@@ -85,7 +88,14 @@ using DotnetPackaging.Rpm;
 
 var projectPath = "./src/MyApp/MyApp.csproj";
 
-var contextResult = ProjectPackagingContext.FromProject(projectPath);
+var request = new ProjectPublishRequest(projectPath)
+{
+    Rid = "linux-x64",
+    Framework = "net10.0", // Optional for single-target projects
+    SelfContained = true,
+    Configuration = "Release"
+};
+var contextResult = ProjectPackagingContext.FromPublishRequest(request);
 if (contextResult.IsFailure)
 {
     Console.Error.WriteLine(contextResult.Error);
@@ -95,12 +105,7 @@ if (contextResult.IsFailure)
 var context = contextResult.Value;
 var publisher = new DotnetPublisher();
 
-var publishResult = await publisher.Publish(new ProjectPublishRequest(projectPath)
-{
-    Rid = "linux-x64",
-    SelfContained = true,
-    Configuration = "Release"
-});
+var publishResult = await publisher.Publish(request);
 
 if (publishResult.IsFailure)
 {
@@ -147,7 +152,9 @@ var result = await new DebPackager()
     .Bind(package => package.WriteTo("./artifacts/myapp_1.0.0_amd64.deb"));
 ```
 
-The Linux packages derive the default `<package>` name from the application name (or executable name) when `WithPackage` is omitted, and name the desktop entry `<id>.desktop` and the AppStream metainfo `<id>.metainfo.xml`, where `<id>` is the value of `WithId` (or `com.<package>`). `PackageMetadata.ComponentId`, `DesktopFileName` and `MetainfoFileName` expose those names. See [Default package name](cli-reference.md#default-package-name-linux-formats) and [Desktop entry and AppStream metadata](cli-reference.md#desktop-entry-and-appstream-metadata-linux-formats).
+Use `WithPackage` (CLI `--package`) to set the Linux package name independently of `WithName`. If omitted, the package name comes from the application name or executable name. `DebPackager` returns a failure if the normalized package name does not start with an ASCII letter or digit.
+
+Linux packages name the desktop entry `<id>.desktop` and the AppStream metainfo `<id>.metainfo.xml`, where `<id>` is the value of `WithId` (or `com.<package>`). `PackageMetadata.ComponentId`, `DesktopFileName` and `MetainfoFileName` expose those names. See [Default package name](cli-reference.md#default-package-name-linux-formats) and [Desktop entry and AppStream metadata](cli-reference.md#desktop-entry-and-appstream-metadata-linux-formats).
 
 ---
 

@@ -5,6 +5,7 @@ namespace DotnetPackaging.Tool.Commands;
 public class MetadataOptionSet
 {
     public Option<string> ApplicationName { get; }
+    public Option<string>? Package { get; }
     public Option<string> WmClass { get; }
     public Option<MainCategory?> MainCategory { get; }
     public Option<IEnumerable<AdditionalCategory>> AdditionalCategories { get; }
@@ -21,11 +22,20 @@ public class MetadataOptionSet
     public Option<bool> IsTerminal { get; }
     public Option<IIcon?> Icon { get; }
 
-    public MetadataOptionSet(bool includeVendor = true)
+    public MetadataOptionSet(bool includeVendor = true, bool includePackage = false)
     {
         ApplicationName = new Option<string>("--application-name") { Description = "Application name", Required = false };
         ApplicationName.Aliases.Add("--productName");
         ApplicationName.Aliases.Add("--appName");
+        if (includePackage)
+        {
+            Package = new Option<string>("--package") { Description = "Override the Linux package name without changing the display name" };
+            Package.Validators.Add(result =>
+            {
+                if (result.GetValue(Package)?.Any(char.IsAsciiLetterOrDigit) != true)
+                    result.AddError("--package must contain an ASCII letter or digit.");
+            });
+        }
         WmClass = new Option<string>("--wm-class") { Description = "Startup WM Class", Required = false };
         MainCategory = new Option<MainCategory?>("--main-category") { Description = "Main category", Required = false, Arity = ArgumentArity.ZeroOrOne };
         AdditionalCategories = new Option<IEnumerable<AdditionalCategory>>("--additional-categories") { Description = "Additional categories", Required = false, Arity = ArgumentArity.ZeroOrMore, AllowMultipleArgumentsPerToken = true };
@@ -53,6 +63,10 @@ public class MetadataOptionSet
     public void AddTo(Command command)
     {
         command.Add(ApplicationName);
+        if (Package != null)
+        {
+            command.Add(Package);
+        }
         command.Add(WmClass);
         command.Add(MainCategory);
         command.Add(AdditionalCategories);
@@ -76,5 +90,5 @@ public class MetadataOptionSet
     public OptionsBinder CreateBinder(Option<bool>? defaultLayout = null) =>
         new(ApplicationName, WmClass, Keywords, Comment, MainCategory,
             AdditionalCategories, Icon, Version, HomePage, License, ScreenshotUrls,
-            Summary, AppId, ExecutableName, IsTerminal, Vendor, defaultLayout);
+            Summary, AppId, ExecutableName, IsTerminal, Vendor, defaultLayout, Package);
 }

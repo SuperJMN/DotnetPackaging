@@ -31,6 +31,28 @@ public class DotnetPublisherTests
         publish.Arguments.Should().Contain("/nr:false");
         publish.Arguments.Should().Contain("/p:UseSharedCompilation=false");
         publish.EnvironmentVariables.Should().Contain("MSBUILDDISABLENODEREUSE", "1");
+        command.Executions.Should().OnlyContain(execution =>
+            !execution.Arguments.Contains("--framework") && !execution.Arguments.Contains("TargetFramework="));
+    }
+
+    [Fact]
+    public async Task Publish_and_assembly_lookup_use_the_same_platform_specific_framework()
+    {
+        var command = new RecordingCommand();
+        var publisher = new DotnetPublisher(command, Maybe<Serilog.ILogger>.None);
+        var request = new ProjectPublishRequest("App.csproj")
+        {
+            Rid = "win-x64",
+            Framework = "net10.0-windows10.0.19041.0"
+        };
+
+        var result = await publisher.Publish(request);
+
+        using var published = result.Value;
+        command.Executions.Should().ContainSingle(execution =>
+            execution.Arguments.StartsWith("publish ") && execution.Arguments.Contains("--framework \"net10.0-windows10.0.19041.0\""));
+        command.Executions.Should().ContainSingle(execution =>
+            execution.Arguments.Contains("-getProperty:AssemblyName") && execution.Arguments.Contains("-p:TargetFramework=\"net10.0-windows10.0.19041.0\""));
     }
 
     private sealed class RecordingCommand : ICommand
