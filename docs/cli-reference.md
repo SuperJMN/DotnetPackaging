@@ -70,6 +70,7 @@ Used by `appimage`, `deb`, `rpm`, `arch`, `dmg`, and `exe` (`msix` has its own s
 | Option | Aliases | Description |
 |---|---|---|
 | `--application-name <name>` | `--productName`, `--appName` | Human-readable application display name. |
+| `--package <name>` | — | Optional [Linux package name](#default-package-name-linux-formats) for `appimage`, `deb`, `rpm` and `arch`. Leaves the display name unchanged. |
 | `--appId <id>` | — | Reverse-DNS application ID (e.g., `com.example.myapp`). |
 | `--version <ver>` | — | Application version (e.g., `1.0.0`). |
 | `--vendor <name>` | `--company` | Vendor or publisher name. |
@@ -108,15 +109,17 @@ CLI flags always override inferred values.
 
 ## Default package name (Linux formats)
 
-For `appimage`, `deb`, `rpm` and `arch`, the package name (`<package>`) is used in `/opt/<package>`, `/usr/bin/<package>`, package metadata, icon names, and the fallback component ID (`com.<package>`). When no explicit package name is set via `FromDirectoryOptions.WithPackage`, DotnetPackaging derives a conventional name from `--application-name` (or from the executable filename with `.Desktop`/`-desktop`/`_desktop`/` desktop` stripped when no application name is given):
+For `appimage`, `deb`, `rpm` and `arch`, the package name (`<package>`) is used in `/opt/<package>`, `/usr/bin/<package>`, package metadata, icon names, and the fallback component ID (`com.<package>`).
+
+Use `--package` on `from-directory`, `from-project` or `appimage appdir` to keep an existing package name or choose one independently of the display name. For example, `--application-name "計算機" --package LegacyApp.Tools` displays `計算機` and produces the package name `legacyapp.tools`. The CLI requires at least one ASCII letter or digit. Like `FromDirectoryOptions.WithPackage`, the option lowercases the name, preserves dots and leaves CamelCase words together.
+
+Without `--package` or `WithPackage`, DotnetPackaging derives a conventional name from `--application-name` (or from the executable filename with `.Desktop`/`-desktop`/`_desktop`/` desktop` stripped when no application name is given):
 
 1. Decomposes Unicode (NFD) and drops combining marks (`Calculadora Científica` → `calculadora-cientifica`, `Año Nuevo` → `ano-nuevo`).
 2. Splits CamelCase into words before lowercasing: between a lowercase letter or digit and an uppercase letter (`FifoCalculator` → `fifo-calculator`, `Mp3Player` → `mp3-player`, `Win32Tool` → `win32-tool`), and before the last uppercase letter of an acronym followed by lowercase (`FIFOCalculator` → `fifo-calculator`, `MyHTTPServer` → `my-http-server`).
 3. Lowercases and replaces whitespace, `_`, `.`, and any other character outside `[a-z0-9+-]` with `-` (`Foo/Bar` → `foo-bar`, `Angor.Avalonia` → `angor-avalonia`, `DotnetDeployer.Fleet` → `dotnet-deployer-fleet`). `+` is preserved (`Notepad++` → `notepad++`).
 4. Collapses consecutive `-` into one, and trims `-` from both ends and `+` from the start so the name begins with a letter or digit (`My - App` / `-My App-` → `my-app`).
 5. Falls back to `app` with a warning if nothing remains (for example, a name without Latin letters or digits).
-
-An explicit package name supplied through `FromDirectoryOptions.WithPackage` keeps its previous sanitization without splitting CamelCase or replacing dots.
 
 **Changed from earlier versions:**
 

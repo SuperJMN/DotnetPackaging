@@ -1,4 +1,5 @@
 using DotnetPackaging;
+using DotnetPackaging.Tool.Commands;
 using Serilog;
 using Serilog.Core;
 using Serilog.Events;
@@ -7,6 +8,70 @@ namespace DotnetPackaging.Deb.Tests;
 
 public class DefaultPackageNameTests
 {
+    [Theory]
+    [InlineData("deb")]
+    [InlineData("rpm")]
+    [InlineData("arch")]
+    [InlineData("appimage")]
+    public void Linux_commands_accept_a_package_name_from_directory_and_project(string format)
+    {
+        var root = new RootCommand
+        {
+            DebCommand.GetCommand(), RpmCommand.GetCommand(), ArchCommand.GetCommand(), AppImageCommand.GetCommand()
+        };
+
+        root.Parse([format, "from-directory", "--directory", "publish", "--output", "out", "--package", "LegacyApp.Tools"])
+            .Errors.Should().BeEmpty();
+        root.Parse([format, "from-project", "--project", "App.csproj", "--output", "out", "--package", "LegacyApp.Tools"])
+            .Errors.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Cli_package_override_keeps_the_display_name_and_uses_explicit_name_sanitization()
+    {
+        var options = BindLinuxMetadata("--application-name", "計算機", "--package", "LegacyApp.Tools");
+
+        options.Package.Value.Should().Be("LegacyApp.Tools");
+        var data = InMemoryDeb.Tar(await InMemoryDeb.Pack(options), "data.tar");
+        var desktop = data.Single(entry => entry.Name == "usr/share/applications/com.legacyapp.tools.desktop");
+        Encoding.UTF8.GetString(desktop.Data).Split('\n').Should().Contain("Name=計算機");
+    }
+
+    [Fact]
+    public async Task Omitting_the_cli_package_option_leaves_the_name_to_be_derived()
+    {
+        var options = BindLinuxMetadata("--application-name", "LegacyApp.Tools");
+
+        options.Package.HasNoValue.Should().BeTrue();
+        (await PackAndReadPackageName(options)).Should().Be("legacy-app-tools");
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("  ")]
+    [InlineData(".")]
+    [InlineData("..")]
+    [InlineData("../")]
+    public void Package_names_without_any_letters_or_digits_are_rejected_during_parsing(string package)
+    {
+        var command = DebCommand.GetCommand();
+
+        command.Parse(["from-directory", "--directory", "publish", "--output", "out", "--package", package])
+            .Errors.Should().NotBeEmpty();
+    }
+
+    private static FromDirectoryOptions BindLinuxMetadata(params string[] args)
+    {
+        var metadata = new MetadataOptionSet(includePackage: true);
+        var command = new RootCommand();
+        metadata.AddTo(command);
+        var parseResult = command.Parse(args);
+        parseResult.Errors.Should().BeEmpty();
+        var options = new FromDirectoryOptions();
+        options.From(metadata.CreateBinder().Bind(parseResult));
+        return options;
+    }
+
     [Theory]
     [InlineData("Calculadora Científica", "calculadora-cientifica")]
     [InlineData("Música", "musica")]
@@ -61,6 +126,7 @@ public class DefaultPackageNameTests
                                                  && logEvent.RenderMessage().Contains("package name")
                                                  && logEvent.RenderMessage().Contains(applicationName)
                                                  && logEvent.RenderMessage().Contains("app")
+                                                 && logEvent.RenderMessage().Contains("--package")
                                                  && logEvent.RenderMessage().Contains("WithPackage"));
     }
 
