@@ -27,6 +27,7 @@ public static class DmgCommand
             "dmg",
             "macOS disk image",
             ".dmg",
+            new MetadataOptionSet(),
             CreateDmg,
             "Create a macOS disk image (.dmg) with a native HFS+ payload wrapped in UDIF (DMG) format.",
             defaultLayoutOption,
