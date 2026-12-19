@@ -7,6 +7,10 @@
   </PropertyGroup>
   <Import Project="..\Common.props" />
   <ItemGroup>
+    <InternalsVisibleTo Include="DotnetPackaging.Deb" />
+    <InternalsVisibleTo Include="DotnetPackaging.Rpm" />
+  </ItemGroup>
+  <ItemGroup>
     <PackageReference Include="Serilog" />
     <PackageReference Include="SixLabors.ImageSharp" />
     <PackageReference Include="NuGet.Versioning" />

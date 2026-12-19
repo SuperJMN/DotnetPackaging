@@ -20,7 +20,8 @@ internal static class RpmArchiveReader
         offset = Align(offset, 8);
         offset = ReadHeaderAt(rpmBytes, offset, out var header);
         var payload = rpmBytes[offset..];
-        return new RpmArchive(header, payload);
+        var leadName = ReadString(rpmBytes.AsSpan(10, 66), 0);
+        return new RpmArchive(header, payload, leadName);
     }
 
     private static void ValidateLead(byte[] rpmBytes)
@@ -160,7 +161,7 @@ internal static class RpmArchiveReader
     }
 }
 
-public sealed record RpmArchive(RpmHeader Header, byte[] Payload);
+public sealed record RpmArchive(RpmHeader Header, byte[] Payload, string LeadName = "");
 
 public sealed class RpmHeader
 {

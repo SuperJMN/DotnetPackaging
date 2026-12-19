@@ -20,12 +20,13 @@ internal static class RpmArchiveWriter
         var payload = CpioArchiveWriter.Build(fileList.Value.Entries);
         var compressedPayload = CompressGzip(payload);
 
-        var header = RpmHeaderWriter.BuildMetadataHeader(metadata, fileList.Value, payload.Length, compressedPayload);
+        var rpmMetadata = metadata with { Version = DebRpmPackageVersion.From(metadata.Version) };
+        var header = RpmHeaderWriter.BuildMetadataHeader(rpmMetadata, fileList.Value, payload.Length, compressedPayload);
 
         var signature = RpmHeaderWriter.BuildSignatureHeader(header, compressedPayload);
         var signaturePadded = PadToEight(signature);
 
-        var lead = BuildLead(metadata);
+        var lead = BuildLead(rpmMetadata);
         return Combine(lead, signaturePadded, header, compressedPayload);
     }
 
