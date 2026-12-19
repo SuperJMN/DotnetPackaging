@@ -5,6 +5,20 @@ namespace DotnetPackaging.AppImage.Tests;
 
 public class AppImageDigestTests
 {
+    [Fact]
+    public void Uses_the_last_matching_section_header_even_when_its_file_offset_is_lower()
+    {
+        var runtime = SyntheticElf.WithSections(64, (".digest_md5", 0x2100, 16), (".digest_md5", 0x1900, 16)).Bytes;
+        var expected = runtime.ToArray();
+        // appimage_type2_digest_md5 from appimagetool 11d54c9 on this runtime followed by the three bytes below.
+        Convert.FromHexString("808dde881f0ddb3e2ccf882575c3f0ae").CopyTo(expected, 0x1900);
+
+        var result = AppImageDigest.Embed(runtime, [1, 2, 3]);
+
+        result.Should().Succeed();
+        runtime.Should().Equal(expected);
+    }
+
     // Checksums from appimage_type2_digest_md5 in AppImage/appimagetool 11d54c9, run on the
     // concatenated bytes below. Each layout preserves the section offsets modulo 4096 of
     // one type 2 runtime (x86_64, aarch64, armhf, i686), including sections sharing a block.

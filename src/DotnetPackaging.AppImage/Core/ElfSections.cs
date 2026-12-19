@@ -33,7 +33,8 @@ internal static class ElfSections
             .Bind(names => Enumerable.Range(0, header.SectionCount)
                 .Select(index => ReadSectionHeader(elf, header, index))
                 .Combine()
-                .Map(sections => sections.TryFirst(section => NameIs(elf, names, section.NameOffset, wanted))))
+                // appimagetool's elf.c keeps the last matching header when names repeat.
+                .Map(sections => sections.TryLast(section => NameIs(elf, names, section.NameOffset, wanted))))
             .Bind(found => found
                 .Map(section => Located(elf, section, name).Map(location => Maybe.From(location)))
                 .GetValueOrDefault(() => Result.Success(Maybe<ElfSection>.None)));
