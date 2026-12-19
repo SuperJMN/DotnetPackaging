@@ -57,6 +57,8 @@ if (result.IsFailure)
 }
 ```
 
+For a multi-target project, set `publish.Framework = "net10.0";` in the publish callback to select one entry from `TargetFrameworks`. This passes `--framework` to `dotnet publish` and applies the same target when reading conditional project metadata. Leave it unset for a single-target project.
+
 The same `PackProject` / `FromProject` pattern is available on:
 - `AppImagePackager` (`options => options.PackageOptions.WithVersion("1.0.0")`)
 - `DebPackager` (`options => options.WithVersion("1.0.0")`)
@@ -85,7 +87,14 @@ using DotnetPackaging.Rpm;
 
 var projectPath = "./src/MyApp/MyApp.csproj";
 
-var contextResult = ProjectPackagingContext.FromProject(projectPath);
+var request = new ProjectPublishRequest(projectPath)
+{
+    Rid = "linux-x64",
+    Framework = "net10.0", // Optional for single-target projects
+    SelfContained = true,
+    Configuration = "Release"
+};
+var contextResult = ProjectPackagingContext.FromPublishRequest(request);
 if (contextResult.IsFailure)
 {
     Console.Error.WriteLine(contextResult.Error);
@@ -95,12 +104,7 @@ if (contextResult.IsFailure)
 var context = contextResult.Value;
 var publisher = new DotnetPublisher();
 
-var publishResult = await publisher.Publish(new ProjectPublishRequest(projectPath)
-{
-    Rid = "linux-x64",
-    SelfContained = true,
-    Configuration = "Release"
-});
+var publishResult = await publisher.Publish(request);
 
 if (publishResult.IsFailure)
 {

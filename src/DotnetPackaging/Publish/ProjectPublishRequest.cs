@@ -10,6 +10,7 @@ public sealed class ProjectPublishRequest
 
     public string ProjectPath { get; }
     public Maybe<string> Rid { get; set; } = Maybe<string>.None;
+    public string? Framework { get; set; }
     public bool SelfContained { get; set; } = true;
     public string Configuration { get; set; } = "Release";
     public bool SingleFile { get; set; }

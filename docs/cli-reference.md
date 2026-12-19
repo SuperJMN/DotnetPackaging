@@ -58,10 +58,19 @@ Available on `appimage`, `deb`, `rpm`, `arch`, `dmg`, `msix`, and `exe` `from-pr
 | `--output <path>` | Yes | — | Destination path for the generated package. |
 | `--arch <arch>` | Conditional | Host CPU (`x64`/`arm64`) on matching OS | Target architecture: `x64` (or `amd64`) or `arm64`. **Always pass `--arch` when cross-packaging** (required for `dmg` on non-macOS hosts). |
 | `--configuration <cfg>` | No | `Release` | Build configuration passed to `dotnet publish`. |
+| `--framework <tfm>`, `-f <tfm>` | No | Project default | Select the target framework for `dotnet publish` and project metadata. |
 | `--single-file` | No | `true` for `dmg`, `false` for others | Publish as a single-file executable. |
 | `--trimmed` | No | `false` | Enable IL trimming during publish. |
 
 All `from-project` subcommands publish self-contained by default (`--self-contained` exists as a deprecated compatibility flag).
+
+For a project with multiple entries in `<TargetFrameworks>`, select one of them with `-f`. For example, to package the `net10.0` build and use its conditional assembly name and version:
+
+```bash
+dotnetpackager deb from-project --project ./MyApp.csproj -f net10.0 --arch x64 --output ./MyApp.deb
+```
+
+Omit the option for a single-target project. The tool passes the selection to the .NET SDK, which checks that the project supports it.
 
 ## Common metadata options
 

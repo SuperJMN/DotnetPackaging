@@ -75,9 +75,6 @@ public static class MsixCommand
         fromProject.SetAction(async parseResult =>
         {
             var prj = parseResult.GetValue(project.Project)!;
-            var cfg = parseResult.GetValue(project.Configuration)!;
-            var sf = parseResult.GetValue(project.SingleFile);
-            var tr = parseResult.GetValue(project.Trimmed);
             var outFile = parseResult.GetValue(project.Output)!;
             var archVal = parseResult.GetValue(project.Arch);
             var logger = Log.ForContext("command", "msix-from-project");
@@ -120,10 +117,7 @@ public static class MsixCommand
                 metadataConfig,
                 pub =>
                 {
-                    pub.SelfContained = true;
-                    pub.Configuration = cfg;
-                    pub.SingleFile = sf;
-                    pub.Trimmed = tr;
+                    project.ApplyPublishOptions(pub, parseResult);
                     if (archVal != null)
                     {
                         var ridResult = RidUtils.ResolveWindowsRid(archVal, "msix");
