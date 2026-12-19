@@ -65,6 +65,8 @@ The same `PackProject` / `FromProject` pattern is available on:
 - `ExePackager` (`metadata => { metadata.Vendor = Maybe.From("Example Co."); metadata.PfxPath = Maybe.From("./cert.pfx"); }`)
 - `MsixPackager` (`metadata => { metadata.DisplayName = "My App"; metadata.Version = "1.0.0.0"; }`)
 
+For Debian and RPM packages, `WithVersion("1.0.0-beta.2+build.5")` writes `1.0.0~beta.2` so the package manager can upgrade to `1.0.0`. Hyphens within a prerelease become dots, and build metadata is omitted.
+
 > **Note:** When `publish.SelfContained` is `true` (the default), you must set `publish.Rid` (for example `"linux-x64"`, `"osx-arm64"`, or `"win-x64"`).
 
 ---

@@ -217,6 +217,10 @@ Subcommands:
 
 Both are 100% managed .NET implementations (no `dpkg-deb` or `rpmbuild` required). Applications are installed under `/opt/<package>` with launcher wrappers and `.desktop` entries (or systemd unit files when `--service` is enabled). RPM packages intentionally do not own system directories such as `/usr` or `/usr/bin` to avoid filesystem conflicts on Fedora/RHEL/openSUSE.
 
+Both formats convert SemVer prereleases in `--version` to use `~` so that dpkg and RPM sort each prerelease before its stable release. Hyphens inside the prerelease become dots, and build metadata is dropped. For example, `1.0.0-rc.1+build.5` becomes `1.0.0~rc.1`, `1.0.0-x-y.z` becomes `1.0.0~x.y.z`, and `1.0.0+build.5` becomes `1.0.0`. RPM keeps `Release` set to `1`.
+
+The package manager still determines the order among prereleases. RPM sorts numeric segments after alphabetic ones, so `1.0.0~beta` precedes `1.0.0~1` on RPM. Debian and SemVer put the numeric prerelease first.
+
 #### Systemd service options (`deb`, `rpm`, and `arch`)
 
 | Option | Default | Description |
