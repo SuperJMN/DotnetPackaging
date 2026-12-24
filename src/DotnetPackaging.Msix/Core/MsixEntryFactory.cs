@@ -4,7 +4,7 @@ namespace DotnetPackaging.Msix.Core;
 
 internal static class MsixEntryFactory
 {
-    public static MsixEntry Compress(string entryName, IByteSource data)
+    public static MsixEntry Compress(string entryName, IByteSource data, bool sizesInLocalHeader = false)
     {
         var compressionLevel = CompressionLevel.Optimal;
 
@@ -19,6 +19,7 @@ internal static class MsixEntryFactory
             Compressed = compressed,
             FullPath = entryName,
             CompressionLevel = compressionLevel,
+            SizesInLocalHeader = sizesInLocalHeader,
             PendingMetadata = Maybe<Task<Result<MsixEntryMetadata>>>.From(uncompressedSize.Bind(size => crc32.Map(crc => new MsixEntryMetadata(size, crc)))),
         };
 

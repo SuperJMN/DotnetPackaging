@@ -27,16 +27,30 @@ internal static class MsixAssetGenerator
     {
         return Result.Try(() =>
         {
-            using var source = Image.Load<Rgba32>(sourceIcon);
-            var assets = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
-
-            foreach (var spec in RequiredAssets)
-            {
-                assets[spec.RelativePath] = RenderAsset(source, spec.Width, spec.Height);
-            }
-
-            return (IReadOnlyDictionary<string, byte[]>)assets;
+            using var source = IcoImage.IsIco(sourceIcon) ? IcoImage.Load(sourceIcon) : Image.Load<Rgba32>(sourceIcon);
+            return Render(source);
         });
+    }
+
+    public static Result<IReadOnlyDictionary<string, byte[]>> GeneratePlaceholders()
+    {
+        return Result.Try(() =>
+        {
+            using var source = new Image<Rgba32>(1, 1, new Rgba32(0x60, 0x7D, 0x8B));
+            return Render(source);
+        });
+    }
+
+    private static IReadOnlyDictionary<string, byte[]> Render(Image<Rgba32> source)
+    {
+        var assets = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var spec in RequiredAssets)
+        {
+            assets[spec.RelativePath] = RenderAsset(source, spec.Width, spec.Height);
+        }
+
+        return assets;
     }
 
     private static byte[] RenderAsset(Image<Rgba32> source, int targetWidth, int targetHeight)

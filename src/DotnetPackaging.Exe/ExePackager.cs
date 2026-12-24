@@ -98,7 +98,7 @@ public sealed class ExePackager
             return Maybe<ExeSigningContext>.None;
         }
 
-        var (timestampUrl, failOnError) = ResolveTimestampSettings(metadata);
+        var (timestampUrl, failOnError) = TimestampSettings.Create(metadata.EnableTimestamp, metadata.TimestampUrl);
         Maybe<Func<byte[], Task<Result<byte[]>>>> timestampProvider = Maybe<Func<byte[], Task<Result<byte[]>>>>.None;
 
         if (timestampUrl.HasValue)
@@ -111,29 +111,6 @@ public sealed class ExePackager
 
         return Maybe<ExeSigningContext>.From(
             new ExeSigningContext(certificate.Value, timestampProvider, failOnError, logger));
-    }
-
-    private static (Maybe<string> Url, bool FailOnError) ResolveTimestampSettings(ExePackagerMetadata metadata)
-    {
-        if (!metadata.EnableTimestamp)
-        {
-            return (Maybe<string>.None, false);
-        }
-
-        if (metadata.TimestampUrl.HasValue)
-        {
-            var configured = metadata.TimestampUrl.Value.Trim();
-            if (string.IsNullOrEmpty(configured)
-                || string.Equals(configured, "none", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(configured, "false", StringComparison.OrdinalIgnoreCase))
-            {
-                return (Maybe<string>.None, false);
-            }
-
-            return (Maybe<string>.From(configured), true);
-        }
-
-        return (Maybe<string>.From(Rfc3161Timestamper.DefaultTimestampUrl), false);
     }
 
     private Result<Maybe<X509Certificate2>> ResolveCertificate(ExePackagerMetadata metadata)

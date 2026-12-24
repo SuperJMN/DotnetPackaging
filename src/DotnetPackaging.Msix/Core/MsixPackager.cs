@@ -1,6 +1,6 @@
 using System.Collections.Generic;
 using System.IO;
-using System.Security.Cryptography.X509Certificates;
+using System.Security.Cryptography;
 using System.Text;
 using CSharpFunctionalExtensions;
 using DotnetPackaging.Msix.Core.BlockMap;
@@ -11,7 +11,7 @@ using Zafiro.Mixins;
 
 namespace DotnetPackaging.Msix.Core;
 
-internal class MsixPackager(Maybe<X509Certificate2> certificate, Maybe<ILogger> logger)
+internal class MsixPackager(Maybe<MsixSigningContext> signing, Maybe<ILogger> logger)
 {
     private static readonly HashSet<string> NonCompressibleExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -23,6 +23,7 @@ internal class MsixPackager(Maybe<X509Certificate2> certificate, Maybe<ILogger> 
     };
 
     private const int StoredBlockSize = 64 * 1024;
+    private const string SignatureFileName = "AppxSignature.p7x";
 
     private static readonly IComparer<INamedByteSourceWithPath> FileOrderingComparer =
         Comparer<INamedByteSourceWithPath>.Create(CompareFiles);
@@ -46,22 +47,14 @@ internal class MsixPackager(Maybe<X509Certificate2> certificate, Maybe<ILogger> 
             .OrderBy(file => file, FileOrderingComparer)
             .ToList();
 
-        string blockMapXml;
         await using (var zipper = new MsixBuilder(zipStream, logger))
         {
-            blockMapXml = await WritePayload(orderedFiles, zipper);
-            await WriteContentTypes(orderedFiles, zipper);
+            var blockMapXml = await WritePayload(orderedFiles, zipper);
+            var contentTypesXml = await WriteContentTypes(orderedFiles, zipper);
 
-            if (certificate.HasValue)
+            if (signing.HasValue)
             {
-                var blockMapBytes = Encoding.UTF8.GetBytes(blockMapXml);
-                var signResult = MsixSigner.Sign(blockMapBytes, certificate.Value);
-                if (signResult.IsSuccess)
-                {
-                    await zipper.PutNextEntry(MsixEntryFactory.Compress(
-                        "AppxSignature.p7x",
-                        ByteSource.FromBytes(signResult.Value)));
-                }
+                await WriteSignature(zipper, signing.Value, blockMapXml, contentTypesXml);
             }
         }
 
@@ -73,12 +66,33 @@ internal class MsixPackager(Maybe<X509Certificate2> certificate, Maybe<ILogger> 
         return finalStream;
     }
 
-    private static async Task WriteContentTypes(IEnumerable<INamedByteSourceWithPath> files, MsixBuilder msix)
+    private async Task WriteSignature(MsixBuilder msix, MsixSigningContext context, string blockMapXml, string contentTypesXml)
     {
-        var contentTypes = ContentTypesGenerator.Create(files.Select(x => x.Name).Append("AppxBlockMap.xml"));
+        var (payload, centralDirectory) = msix.Digest();
+        var digests = new MsixDigests(
+            payload,
+            centralDirectory,
+            SHA256.HashData(Encoding.UTF8.GetBytes(contentTypesXml)),
+            SHA256.HashData(Encoding.UTF8.GetBytes(blockMapXml)));
+
+        var signature = await MsixSigner.Sign(digests, context, logger);
+        if (signature.IsFailure)
+        {
+            throw new InvalidOperationException($"Could not sign the package: {signature.Error}");
+        }
+
+        // Windows takes the signature out of the package to recompute the digests, and rejects it when a data descriptor follows it
+        await msix.PutNextEntry(MsixEntryFactory.Compress(SignatureFileName, ByteSource.FromBytes(signature.Value), sizesInLocalHeader: true));
+    }
+
+    private async Task<string> WriteContentTypes(IEnumerable<INamedByteSourceWithPath> files, MsixBuilder msix)
+    {
+        IEnumerable<string> footprint = signing.HasValue ? ["AppxBlockMap.xml", SignatureFileName] : ["AppxBlockMap.xml"];
+        var contentTypes = ContentTypesGenerator.Create(files.Select(x => x.FullPath().ToString()).Concat(footprint));
         var xml = ContentTypesSerializer.Serialize(contentTypes);
 
         await msix.PutNextEntry(MsixEntryFactory.Compress("[Content_Types].xml", ByteSource.FromString(xml, Encoding.UTF8)));
+        return xml;
     }
 
     private async Task<string> WritePayload(IEnumerable<INamedByteSourceWithPath> files, MsixBuilder msix)

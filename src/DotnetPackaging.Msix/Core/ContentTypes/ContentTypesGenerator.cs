@@ -96,7 +96,7 @@ internal static class ContentTypesGenerator
 
     private static string NormalizePartName(string part)
     {
-        return part.StartsWith("/") ? part : "/" + part.Replace('\\', '/');
+        return "/" + MsixPartName.FromPath(part.TrimStart('/'));
     }
 
     private static string GetExtension(string partName)

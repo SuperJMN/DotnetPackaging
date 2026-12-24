@@ -44,7 +44,7 @@ public class AppManifestMetadata
     public bool RunFullTrust { get; set; } = true;
 
     // Languages
-    public IList<string> Languages { get; set; } = new List<string> { "x-generate" };
+    public IList<string> Languages { get; set; } = new List<string> { "en-US" };
 }
 
 internal class AppManifestGenerator

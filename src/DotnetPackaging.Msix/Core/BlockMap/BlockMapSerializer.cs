@@ -85,6 +85,6 @@ internal class BlockMapSerializer(Maybe<ILogger> logger)
 
     private static int GetLhsSize(MsixEntry entry)
     {
-        return 30 + Encoding.UTF8.GetByteCount(entry.FullPath);
+        return 30 + Encoding.UTF8.GetByteCount(entry.PartName);
     }
 }

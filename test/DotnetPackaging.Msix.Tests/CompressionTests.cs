@@ -30,6 +30,18 @@ public class CompressionTests
         Assert.Equal(content, await Inflate(blocks.SelectMany(block => block.CompressedData).ToArray()));
     }
 
+    // Windows inflates and checks the blocks separately when it installs a package
+    [Fact]
+    public async Task Each_compression_block_inflates_without_the_previous_ones()
+    {
+        var blocks = await ByteSource.FromBytes(new byte[BlockSize * 3]).CompressionBlocks();
+
+        foreach (var block in blocks)
+        {
+            Assert.Equal(block.OriginalData, await Inflate([..block.CompressedData, 0x03, 0x00]));
+        }
+    }
+
     [Fact]
     public async Task Compression_blocks_do_not_depend_on_how_the_source_is_chunked()
     {

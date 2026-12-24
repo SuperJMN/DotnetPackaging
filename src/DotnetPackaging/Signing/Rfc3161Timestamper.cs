@@ -4,7 +4,7 @@ using System.Security.Cryptography;
 using System.Security.Cryptography.Pkcs;
 using CSharpFunctionalExtensions;
 
-namespace DotnetPackaging.Exe.Signing;
+namespace DotnetPackaging.Signing;
 
 internal static class Rfc3161Timestamper
 {

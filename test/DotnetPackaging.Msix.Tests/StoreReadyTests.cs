@@ -5,7 +5,7 @@ using CSharpFunctionalExtensions;
 using DotnetPackaging.Msix;
 using DotnetPackaging.Msix.Core.Assets;
 using DotnetPackaging.Msix.Core.Manifest;
-using DotnetPackaging.Msix.Core.Signing;
+using DotnetPackaging.Signing;
 using SixLabors.ImageSharp;
 using SixLabors.ImageSharp.PixelFormats;
 using Xunit;
@@ -120,31 +120,6 @@ public class StoreReadyTests
         var cert = result.Value;
         Assert.Contains("CN=TestPublisher", cert.Subject);
         Assert.True(cert.HasPrivateKey);
-    }
-
-    [Fact]
-    public void Signer_produces_valid_AppxSignature()
-    {
-        var certResult = CertificateProvider.Get(
-            Maybe<string>.None,
-            Maybe<string>.None,
-            "CN=TestPublisher");
-        Assert.True(certResult.IsSuccess);
-
-        var blockMapXml = "<BlockMap xmlns=\"http://schemas.microsoft.com/appx/2010/blockmap\" HashMethod=\"http://www.w3.org/2001/04/xmlenc#sha256\" />";
-        var blockMapBytes = System.Text.Encoding.UTF8.GetBytes(blockMapXml);
-
-        var signResult = MsixSigner.Sign(blockMapBytes, certResult.Value);
-        Assert.True(signResult.IsSuccess);
-
-        var signature = signResult.Value;
-        // PKCX magic
-        Assert.Equal(0x50, signature[0]);
-        Assert.Equal(0x4B, signature[1]);
-        Assert.Equal(0x43, signature[2]);
-        Assert.Equal(0x58, signature[3]);
-        // After magic should be PKCS#7 DER (starts with SEQUENCE tag 0x30)
-        Assert.Equal(0x30, signature[4]);
     }
 
     [Fact]

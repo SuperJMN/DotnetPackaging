@@ -122,7 +122,7 @@ public class MsixPackagerTests
     }
 
     [Fact]
-    public async Task CentralDirectoryUsesZip64Layout()
+    public async Task CentralDirectoryEndsWithZip64RecordsAndKeepsEntriesIn32Bits()
     {
         var packagePath = await BuildPackage("ValidExe");
         var entries = ReadCentralDirectoryEntries(packagePath).ToList();
@@ -132,8 +132,9 @@ public class MsixPackagerTests
             Assert.Equal(45, entry.VersionMadeBy);
             Assert.Equal(45, entry.VersionNeeded);
             Assert.Equal(0x0008, entry.GeneralPurposeFlag);
-            Assert.Equal(28, entry.ExtraFieldLength);
-            Assert.True(entry.LocalHeaderOffset64 >= 0, $"Missing Zip64 offset for {entry.Name}");
+            // Windows rejects the signature of a package whose entries carry Zip64 fields they don't need
+            Assert.Equal(0, entry.ExtraFieldLength);
+            Assert.NotEqual(uint.MaxValue, entry.CompressedSize32);
         });
 
         var stored = entries.Where(e => e.CompressionMethod == 0).Select(e => e.Name).ToList();
