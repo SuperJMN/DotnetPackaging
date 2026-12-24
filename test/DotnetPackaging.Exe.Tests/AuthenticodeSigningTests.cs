@@ -7,6 +7,7 @@ using System.Security.Cryptography.X509Certificates;
 using CSharpFunctionalExtensions;
 using DotnetPackaging.Exe.Metadata;
 using DotnetPackaging.Exe.Signing;
+using DotnetPackaging.Signing;
 using FluentAssertions;
 using Zafiro.DivineBytes;
 
@@ -267,7 +268,7 @@ public class AuthenticodeSigningTests
 
         var timestampAttr = cms.SignerInfos[0].UnsignedAttributes
             .Cast<CryptographicAttributeObject>()
-            .FirstOrDefault(a => a.Oid.Value == AuthenticodeSigner.Rfc3161TimestampOid);
+            .FirstOrDefault(a => a.Oid.Value == AuthenticodeCms.Rfc3161TimestampOid);
 
         timestampAttr.Should().NotBeNull();
         timestampAttr!.Values[0].RawData.Should().Equal(tokenBytes);

@@ -10,6 +10,10 @@
     <InternalsVisibleTo Include="DotnetPackaging.Arch" />
     <InternalsVisibleTo Include="DotnetPackaging.Deb" />
     <InternalsVisibleTo Include="DotnetPackaging.Rpm" />
+    <InternalsVisibleTo Include="DotnetPackaging.Exe" />
+    <InternalsVisibleTo Include="DotnetPackaging.Exe.Tests" />
+    <InternalsVisibleTo Include="DotnetPackaging.Msix" />
+    <InternalsVisibleTo Include="DotnetPackaging.Msix.Tests" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Serilog" />
@@ -17,6 +21,7 @@
     <PackageReference Include="NuGet.Versioning" />
     <PackageReference Include="TestableIO.System.IO.Abstractions.Wrappers" />
     <PackageReference Include="System.IO.Abstractions" />
+    <PackageReference Include="System.Security.Cryptography.Pkcs" />
     <PackageReference Include="DotnetProjectKit" />
     <PackageReference Include="Zafiro" />
     <PackageReference Include="Zafiro.DivineBytes" />

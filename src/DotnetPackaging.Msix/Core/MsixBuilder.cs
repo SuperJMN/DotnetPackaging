@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Text;
 using CSharpFunctionalExtensions;
 using Zafiro.Mixins;
@@ -16,9 +17,6 @@ internal class MsixBuilder : IAsyncDisposable
     private readonly List<MsixEntry> entries = new List<MsixEntry>();
     private readonly List<long> localHeaderOffsets = new List<long>();
     private bool finished = false;
-
-    // Constant indicating we always use Zip64
-    private const bool AlwaysUseZip64 = true;
 
     public MsixBuilder(Stream stream, Maybe<ILogger> logger)
     {
@@ -43,16 +41,35 @@ internal class MsixBuilder : IAsyncDisposable
         localHeaderOffsets.Add(localHeaderOffset);
         entry.LocalHeaderOffset = localHeaderOffset;
 
-        WriteLocalFileHeader(entry);
+        if (entry.SizesInLocalHeader)
+        {
+            using var content = new MemoryStream();
+            await WriteContent(entry, content);
+            WriteLocalFileHeader(entry);
+            content.WriteTo(baseStream);
+        }
+        else
+        {
+            WriteLocalFileHeader(entry);
+            await WriteContent(entry, baseStream);
+            WriteDataDescriptor(entry);
+        }
+
+        //// Add the entry for the central directory
+        entries.Add(entry);
+    }
+
+    private async Task WriteContent(MsixEntry entry, Stream target)
+    {
         logger.Debug("Dumping data for {Entry}", entry);
-        var initialPosition = baseStream.Position;
-        var writeResult = await entry.Compressed.WriteTo(baseStream);
+        var initialPosition = target.Position;
+        var writeResult = await entry.Compressed.WriteTo(target);
         if (writeResult.IsFailure)
         {
             throw new InvalidOperationException($"Error while writing entry {entry.FullPath}: {writeResult.Error}");
         }
 
-        entry.CompressedSize = baseStream.Position - initialPosition;
+        entry.CompressedSize = target.Position - initialPosition;
 
         if (entry.PendingMetadata.HasValue)
         {
@@ -65,12 +82,12 @@ internal class MsixBuilder : IAsyncDisposable
             entry.UncompressedSize = metadata.Value.UncompressedSize;
             entry.Crc32 = metadata.Value.Crc32;
         }
-
-        WriteDataDescriptor(entry);
-
-        //// Add the entry for the central directory
-        entries.Add(entry);
     }
+
+    // Entries whose sizes follow the content are read as Zip64 ones; the others need no more than ZIP 2.0
+    private static short VersionNeeded(MsixEntry entry) => (short)(entry.SizesInLocalHeader ? 20 : 45);
+
+    private static short Flags(MsixEntry entry) => (short)(entry.SizesInLocalHeader ? 0 : 8);
 
     private void WriteLocalFileHeader(MsixEntry entry)
     {
@@ -79,21 +96,21 @@ internal class MsixBuilder : IAsyncDisposable
             // Signature
             writer.Write(0x04034b50);
             // Version
-            writer.Write((short)45); // 0x002D for MSIX
-            // Flags: enable Data Descriptor (bit 3)
-            writer.Write((short)8); // 0x0008
+            writer.Write(VersionNeeded(entry));
+            // Flags: bit 3 announces a Data Descriptor
+            writer.Write(Flags(entry));
             // Compression method
             short compressionMethod = (short)(entry.CompressionLevel == CompressionLevel.Optimal ? 8 : 0);
             writer.Write(compressionMethod);
             // Date/time
             int dosTime = GetDosTime(entry.ModificationTime);
             writer.Write(dosTime);
-            // CRC-32, compressed size and uncompressed size: 0 (to be specified in Data Descriptor)
-            writer.Write(0); // CRC-32
-            writer.Write(0); // Compressed size
-            writer.Write(0); // Uncompressed size
+            // CRC-32, compressed size and uncompressed size: 0 when the Data Descriptor specifies them
+            writer.Write(entry.SizesInLocalHeader ? entry.Crc32 : 0);
+            writer.Write(entry.SizesInLocalHeader ? (uint)entry.CompressedSize : 0);
+            writer.Write(entry.SizesInLocalHeader ? (uint)entry.UncompressedSize : 0);
             // Name
-            byte[] nameBytes = Encoding.UTF8.GetBytes(entry.FullPath);
+            byte[] nameBytes = Encoding.UTF8.GetBytes(entry.PartName);
             writer.Write((short)nameBytes.Length);
 
             // Extra field for Zip64
@@ -119,29 +136,50 @@ internal class MsixBuilder : IAsyncDisposable
         }
     }
 
-    private void WriteCentralDirectory()
+    /// <summary>
+    /// Digests the package as it is so far: its local entries, and the central directory it would end with
+    /// if nothing else were added.
+    /// </summary>
+    public (byte[] Payload, byte[] CentralDirectory) Digest()
     {
-        long centralDirStart = baseStream.Position;
-        using (var writer = new BinaryWriter(baseStream, Encoding.UTF8, leaveOpen: true))
+        var end = baseStream.Position;
+        baseStream.Position = 0;
+        var payload = SHA256.HashData(baseStream);
+        baseStream.Position = end;
+
+        using var centralDirectory = new MemoryStream();
+        WriteCentralDirectory(centralDirectory, end);
+        return (payload, SHA256.HashData(centralDirectory.ToArray()));
+    }
+
+    /// <param name="target">The stream to write to.</param>
+    /// <param name="centralDirStart">The offset of the central directory in the package.</param>
+    private void WriteCentralDirectory(Stream target, long centralDirStart)
+    {
+        long targetStart = target.Position;
+        using (var writer = new BinaryWriter(target, Encoding.UTF8, leaveOpen: true))
         {
             for (int i = 0; i < entries.Count; i++)
             {
                 MsixEntry entry = entries[i];
                 long localHeaderOffset = localHeaderOffsets[i];
-                byte[] nameBytes = Encoding.UTF8.GetBytes(entry.FullPath);
+                byte[] nameBytes = Encoding.UTF8.GetBytes(entry.PartName);
 
                 // Central header signature: 0x02014b50
                 writer.Write(0x02014b50);
                 writer.Write((short)45); // Version made by
-                writer.Write((short)45); // Version needed to extract
-                writer.Write((short)8);  // General purpose flag (Data Descriptor)
+                writer.Write(VersionNeeded(entry));
+                writer.Write(Flags(entry));
                 short compressionMethod = (short)(entry.CompressionLevel == CompressionLevel.Optimal ? 8 : 0);
                 writer.Write(compressionMethod);
                 int dosTime = GetDosTime(entry.ModificationTime);
                 writer.Write((int)dosTime);
                 writer.Write(entry.Crc32);
 
-                if (AlwaysUseZip64)
+                // Windows recomputes the digest of a signed package's directory with plain 32-bit fields
+                // wherever they fit, so an unneeded Zip64 field makes the signature fail to verify.
+                var needsZip64 = NeedsZip64(entry, localHeaderOffset);
+                if (needsZip64)
                 {
                     writer.Write(0xFFFFFFFF); // Compressed size
                     writer.Write(0xFFFFFFFF); // Uncompressed size
@@ -153,33 +191,33 @@ internal class MsixBuilder : IAsyncDisposable
                 }
 
                 writer.Write((short)nameBytes.Length);
-                writer.Write((short)(AlwaysUseZip64 ? 28 : 0)); // Extra field size
+                writer.Write((short)(needsZip64 ? 28 : 0)); // Extra field size
                 writer.Write((short)0); // Comment length
                 writer.Write((short)0); // Disk number
                 writer.Write((short)0); // Internal attributes
                 writer.Write((int)0);   // External attributes
 
-                writer.Write(AlwaysUseZip64 ? 0xFFFFFFFF : (uint)localHeaderOffset);
+                writer.Write(needsZip64 ? 0xFFFFFFFF : (uint)localHeaderOffset);
 
                 writer.Write(nameBytes);
 
-                if (AlwaysUseZip64)
+                if (needsZip64)
                 {
                     WriteCentralDirectoryExtraField(entry, writer, localHeaderOffset);
                 }
             }
 
-            long centralDirSize = baseStream.Position - centralDirStart;
+            long centralDirSize = target.Position - targetStart;
 
-            if (AlwaysUseZip64)
-            {
-                WriteZip64EndOfCentralDirectoryRecord(centralDirStart, centralDirSize, entries.Count);
-                WriteZip64EndOfCentralDirectoryLocator(baseStream.Position - 56);
-            }
-
-            WriteEndOfCentralDirectory(centralDirStart, centralDirSize, entries.Count);
+            // Packages always end with the Zip64 records, whatever their size
+            WriteZip64EndOfCentralDirectoryRecord(target, centralDirStart, centralDirSize, entries.Count);
+            WriteZip64EndOfCentralDirectoryLocator(target, centralDirStart + centralDirSize);
+            WriteEndOfCentralDirectory(target);
         }
     }
+
+    private static bool NeedsZip64(MsixEntry entry, long localHeaderOffset) =>
+        entry.CompressedSize >= uint.MaxValue || entry.UncompressedSize >= uint.MaxValue || localHeaderOffset >= uint.MaxValue;
 
     private void WriteCentralDirectoryExtraField(MsixEntry entry, BinaryWriter writer, long localHeaderOffset)
     {
@@ -195,9 +233,9 @@ internal class MsixBuilder : IAsyncDisposable
         writer.Write(localHeaderOffset);
     }
 
-    private void WriteZip64EndOfCentralDirectoryRecord(long centralDirStart, long centralDirSize, int entryCount)
+    private void WriteZip64EndOfCentralDirectoryRecord(Stream target, long centralDirStart, long centralDirSize, int entryCount)
     {
-        using (var writer = new BinaryWriter(baseStream, Encoding.UTF8, leaveOpen: true))
+        using (var writer = new BinaryWriter(target, Encoding.UTF8, leaveOpen: true))
         {
             writer.Write(0x06064b50); // Zip64 EOCD Record signature
             writer.Write((ulong)44);  // Record size
@@ -212,9 +250,9 @@ internal class MsixBuilder : IAsyncDisposable
         }
     }
 
-    private void WriteZip64EndOfCentralDirectoryLocator(long zip64EOCDPos)
+    private void WriteZip64EndOfCentralDirectoryLocator(Stream target, long zip64EOCDPos)
     {
-        using (var writer = new BinaryWriter(baseStream, Encoding.UTF8, leaveOpen: true))
+        using (var writer = new BinaryWriter(target, Encoding.UTF8, leaveOpen: true))
         {
             writer.Write(0x07064b50); // Zip64 EOCD Locator signature
             writer.Write((uint)0);    // Disk with EOCD
@@ -223,31 +261,18 @@ internal class MsixBuilder : IAsyncDisposable
         }
     }
 
-    private void WriteEndOfCentralDirectory(long centralDirStart, long centralDirSize, int entryCount)
+    private void WriteEndOfCentralDirectory(Stream target)
     {
-        using (var writer = new BinaryWriter(baseStream, Encoding.UTF8, leaveOpen: true))
+        using (var writer = new BinaryWriter(target, Encoding.UTF8, leaveOpen: true))
         {
             writer.Write(0x06054b50); // EOCD signature
 
-            if (AlwaysUseZip64)
-            {
-                writer.Write((ushort)0xFFFF); // Disk number
-                writer.Write((ushort)0xFFFF); // Disk with central dir
-                writer.Write((ushort)0xFFFF); // Entries on this disk
-                writer.Write((ushort)0xFFFF); // Total entries
-                writer.Write(0xFFFFFFFF);     // Central dir size
-                writer.Write(0xFFFFFFFF);     // Offset of start
-            }
-            else
-            {
-                writer.Write((ushort)0);
-                writer.Write((ushort)0);
-                writer.Write((ushort)entryCount);
-                writer.Write((ushort)entryCount);
-                writer.Write((uint)centralDirSize);
-                writer.Write((uint)centralDirStart);
-            }
-
+            writer.Write((ushort)0);      // Disk number
+            writer.Write((ushort)0);      // Disk with central dir
+            writer.Write((ushort)0xFFFF); // Entries on this disk
+            writer.Write((ushort)0xFFFF); // Total entries
+            writer.Write(0xFFFFFFFF);     // Central dir size
+            writer.Write(0xFFFFFFFF);     // Offset of start
             writer.Write((ushort)0); // Comment length
         }
     }
@@ -259,7 +284,7 @@ internal class MsixBuilder : IAsyncDisposable
     {
         if (!finished)
         {
-            WriteCentralDirectory();
+            WriteCentralDirectory(baseStream, baseStream.Position);
             finished = true;
         }
 

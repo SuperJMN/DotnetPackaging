@@ -374,12 +374,13 @@ Generates `AppxManifest.xml` and visual assets automatically when they are not a
 | `--publisher-display-name <name>` | Derived from `--publisher` | Publisher display name shown to users. |
 | `--executable-name <name>` | Auto-detected | Main executable filename (e.g., `MyApp.exe`). |
 | `--description <text>` | — | Application description. |
-| `--icon <path>` | — | Source PNG icon used to generate required MSIX visual assets. |
+| `--icon <path>` | Plain placeholders | Source PNG or ICO icon used to generate required MSIX visual assets. |
 | `--arch <arch>` | — | Processor architecture (`x64`, `x86`, `arm64`). |
 | `--background-color <color>` | `transparent` | Tile background color. |
 | `--sign` | `true` | Sign the package (`--sign false` skips signing). |
-| `--pfx <path>` | Auto self-signed | Custom `.pfx` certificate for signing. |
+| `--pfx <path>` | Auto self-signed | Custom `.pfx` certificate for signing. `--publisher` must be the subject of the certificate, or Windows would refuse the package. |
 | `--pfx-password <pwd>` | — | Password for `--pfx`. |
+| `--timestamp-url <url>` | `http://timestamp.digicert.com` | RFC 3161 server that timestamps signatures made with `--pfx`, so that the package still installs once the certificate expires. `none` disables it. |
 | `--for-store` | `false` | Validate Microsoft Store readiness (requires explicit non-default `--publisher`). |
 
 ```bash

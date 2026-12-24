@@ -210,8 +210,9 @@ public class MsixOptionSet
     public Option<string> Description { get; } = new("--description") { Description = "Application description" };
     public Option<FileInfo?> Icon { get; } = new("--icon") { Description = "Source icon (PNG) for generating all visual assets" };
     public Option<string> Arch { get; } = new("--arch") { Description = "Processor architecture: x64, x86, arm64" };
-    public Option<FileInfo?> Pfx { get; } = new("--pfx") { Description = "PFX certificate file for signing (optional; self-signed if omitted)" };
+    public Option<FileInfo?> Pfx { get; } = new("--pfx") { Description = "PFX certificate file for signing (optional; self-signed if omitted). Its subject must be the --publisher" };
     public Option<string?> PfxPassword { get; } = new("--pfx-password") { Description = "Password for PFX certificate" };
+    public Option<string?> TimestampUrl { get; } = new("--timestamp-url") { Description = "RFC 3161 timestamp server URL used when signing with --pfx (default: http://timestamp.digicert.com; pass 'none' to disable)" };
     public Option<string> BackgroundColor { get; } = new("--background-color") { Description = "Tile background color (default: transparent)" };
     public Option<bool> Sign { get; } = new("--sign") { Description = "Sign the package (default: true)", DefaultValueFactory = _ => true };
     public Option<bool> ForStore { get; } = new("--for-store") { Description = "Validate that the package is ready for Microsoft Store submission (requires --publisher)" };
@@ -236,6 +237,7 @@ public class MsixOptionSet
         command.Add(Arch);
         command.Add(Pfx);
         command.Add(PfxPassword);
+        command.Add(TimestampUrl);
         command.Add(BackgroundColor);
         command.Add(Sign);
         command.Add(ForStore);
@@ -317,6 +319,7 @@ public class MsixOptionSet
             PublisherCN = effectivePublisher,
             PfxPath = pfx != null ? Maybe<string>.From(pfx.FullName) : Maybe<string>.None,
             PfxPassword = Maybe<string>.From(parseResult.GetValue(PfxPassword) ?? string.Empty),
+            TimestampUrl = Maybe.From(parseResult.GetValue(TimestampUrl)!),
         };
 
         return Maybe<SigningOptions>.From(options);

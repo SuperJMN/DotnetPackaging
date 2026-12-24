@@ -275,6 +275,9 @@ var signing = Maybe.From(new SigningOptions
     PublisherCN = "CN=Example Co.",
     PfxPath = Maybe.From("./cert.pfx"),
     PfxPassword = Maybe.From(Environment.GetEnvironmentVariable("PFX_PASSWORD") ?? string.Empty)
+    // Optional: override or disable timestamping
+    // TimestampUrl = Maybe.From("http://timestamp.sectigo.com"),
+    // EnableTimestamp = false
 });
 
 var result = await new MsixPackager().PackProject(
@@ -290,5 +293,7 @@ var result = await new MsixPackager().PackProject(
     publish => publish.Rid = "win-x64",
     signingOptions: signing);
 ```
+
+The manifest `Publisher` must be the subject of the certificate. Pass `sourceIcon` (PNG or ICO bytes) to generate the visual assets; without it, the ones missing from the published output are plain placeholders.
 
 See [Windows Code Signing](windows-code-signing.md) for more signing and timestamping options.
