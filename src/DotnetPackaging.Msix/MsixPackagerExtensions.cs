@@ -25,9 +25,18 @@ public static class MsixPackagerExtensions
         publishConfigure?.Invoke(publishRequest);
 
         var publisher = new DotnetPublisher(Maybe<ILogger>.From(logger));
+        var context = ProjectPackagingContext.FromPublishRequest(publishRequest, logger);
+        if (context.IsFailure)
+        {
+            return ByteSource.Failed(context.Error);
+        }
+
         var metadata = metadataConfigure != null
             ? BuildMetadata(metadataConfigure)
             : Maybe<AppManifestMetadata>.None;
+        metadata.Execute(manifest => manifest.Executable ??= context.Value.InferExecutableName()
+            .Map(name => $"{name}.exe")
+            .GetValueOrDefault());
 
         return ByteSource.Using(
             _ => publisher.Publish(publishRequest),

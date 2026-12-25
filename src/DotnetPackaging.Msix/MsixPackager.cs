@@ -14,10 +14,16 @@ namespace DotnetPackaging.Msix;
 public sealed class MsixPackager
 {
     /// <summary>
+    /// Whether to fail when the Microsoft Store would reject the package because of its manifest, its images or
+    /// a missing executable.
+    /// </summary>
+    public bool ForStore { get; init; }
+
+    /// <summary>
     /// Creates an MSIX package from a container with full Store-ready options.
     /// </summary>
     /// <param name="container">Source container with application files.</param>
-    /// <param name="metadata">Optional manifest metadata. If provided, AppxManifest.xml is generated.</param>
+    /// <param name="metadata">Optional metadata to generate AppxManifest.xml. It has no effect when the container has its own.</param>
     /// <param name="signingOptions">Optional signing configuration.</param>
     /// <param name="sourceIcon">Optional source icon bytes for visual asset generation.</param>
     /// <param name="logger">Optional logger.</param>
@@ -32,46 +38,38 @@ public sealed class MsixPackager
             throw new ArgumentNullException(nameof(container));
 
         var log = Maybe<ILogger>.From(logger);
-        var signingResult = ResolveSigning(signingOptions, metadata);
-
-        if (signingResult.IsFailure)
-            return Task.FromResult(Result.Failure<IByteSource>(signingResult.Error));
-
-        var signing = signingResult.Value;
-
-        var result = metadata.HasValue
-            ? Msix.FromDirectoryAndMetadata(container, metadata.Value, sourceIcon, signing, log)
-            : Msix.FromDirectory(container, signing, log);
-
-        return Task.FromResult(result);
+        return Msix.Create(container, metadata, sourceIcon, log)
+            .Bind(msix => ForStore ? msix.EnsureReadyForStore() : msix)
+            .Bind(msix => ResolveSigning(signingOptions, msix.Publisher)
+                .Bind(signing => msix.Pack(signing, log)));
     }
 
     private static Result<Maybe<MsixSigningContext>> ResolveSigning(
         Maybe<SigningOptions> signingOptions,
-        Maybe<AppManifestMetadata> metadata)
+        Maybe<string> manifestPublisher)
     {
         if (!signingOptions.HasValue)
             return Result.Success(Maybe<MsixSigningContext>.None);
 
         var opts = signingOptions.Value;
-        return CertificateProvider
-            .Get(opts.PfxPath, opts.PfxPassword, opts.PublisherCN ?? metadata.Map(m => m.Publisher).GetValueOrDefault("CN=Publisher"))
-            .Bind(certificate => EnsurePublisherMatches(certificate, metadata))
+        return manifestPublisher
+            .ToResult("The manifest names no publisher, and Windows only installs a signed package that names the subject of its certificate.")
+            .Bind(publisher => CertificateProvider
+                .Get(opts.PfxPath, opts.PfxPassword, opts.PublisherCN ?? publisher)
+                .Bind(certificate => EnsurePublisherMatches(certificate, publisher)))
             .Map(certificate => Maybe.From(new MsixSigningContext(certificate, TimestampFor(opts))));
     }
 
     /// <summary>
     /// Windows only installs a signed package when the manifest names the subject of the certificate as its publisher.
     /// </summary>
-    private static Result<X509Certificate2> EnsurePublisherMatches(X509Certificate2 certificate, Maybe<AppManifestMetadata> metadata)
+    private static Result<X509Certificate2> EnsurePublisherMatches(X509Certificate2 certificate, string publisher)
     {
-        return metadata.Match(
-            manifest => Result.Try(() => new X500DistinguishedName(manifest.Publisher), exception => $"The publisher '{manifest.Publisher}' is not a valid distinguished name: {exception.Message}")
-                .Ensure(
-                    publisher => publisher.Name == certificate.Subject,
-                    $"The publisher of the manifest, '{manifest.Publisher}', must be the subject of the signing certificate, '{certificate.Subject}'.")
-                .Map(_ => certificate),
-            () => certificate);
+        return Result.Try(() => new X500DistinguishedName(publisher), exception => $"The publisher '{publisher}' is not a valid distinguished name: {exception.Message}")
+            .Ensure(
+                name => name.Name == certificate.Subject,
+                $"The publisher of the manifest, '{publisher}', must be the subject of the signing certificate, '{certificate.Subject}'.")
+            .Map(_ => certificate);
     }
 
     // A generated certificate is only for tests, so its signature does not have to outlive it

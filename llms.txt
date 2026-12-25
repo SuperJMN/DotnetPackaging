@@ -25,7 +25,7 @@ dotnet tool run dotnetpackager -- --help
 3. **Architecture (`--arch`):** Always pass `--arch x64` or `--arch arm64` explicitly when cross-packaging. Accepted values: `x64` (`amd64`), `arm64`.
    - `dmg from-project` and `exe from-directory` **require** `--arch` when running on a non-target OS.
    - `deb`, `rpm`, `arch`, `appimage`, `msix`, `exe` `from-project` map `--arch` to the target platform RID (`linux-*`, `win-*`, `osx-*`) and publish self-contained (`Release`) by default.
-4. **MSIX version format:** MSIX requires a 4-part version (`x.y.z.w`, e.g. `1.0.0.0`). Passing `--for-store` requires `--publisher "CN=..."` from Microsoft Partner Center.
+4. **MSIX version format:** MSIX requires a 4-part version (`x.y.z.w`, e.g. `1.0.0.0`). Passing `--for-store` requires `--appId`, `--publisher "CN=..."`, `--publisher-display-name` and `--application-name` from Microsoft Partner Center, `--icon`, and a version that ends in `.0`.
 5. **EXE stub download:** `exe` downloads the matching prebuilt Windows stub from GitHub Releases automatically unless `--stub <path>` is passed (requires outbound HTTPS access on first run).
 6. **Windows code signing (`--pfx`):** Works on Linux, macOS, and Windows without `signtool`.
    - For `exe`: passing `--pfx <file>` (and `--pfx-password <pwd>`) signs unsigned app binaries, the embedded uninstaller, and the final installer with SHA-256 Authenticode + RFC 3161 timestamp (`http://timestamp.digicert.com` by default; override with `--timestamp-url <url>` or disable with `--timestamp-url none`).

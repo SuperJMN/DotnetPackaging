@@ -10,44 +10,103 @@ using File = System.IO.File;
 
 namespace DotnetPackaging.Msix;
 
-internal class Msix
+/// <summary>
+/// The files of a package, its manifest among them.
+/// </summary>
+internal sealed record Msix(IContainer Files, XDocument Manifest, bool HasPlaceholders)
 {
     private const string ManifestFileName = "AppxManifest.xml";
 
-    public static Result<IByteSource> FromDirectory(IContainer container, Maybe<MsixSigningContext> signing, Maybe<ILogger> logger)
+    /// <summary>
+    /// Uses the manifest in the container or, when there is none, generates it from the metadata.
+    /// </summary>
+    public static Task<Result<Msix>> Create(IContainer container, Maybe<AppManifestMetadata> metadata, Maybe<byte[]> sourceIcon, Maybe<ILogger> logger)
     {
-        return container.Resources.Any(resource => string.Equals(resource.Name, ManifestFileName, StringComparison.OrdinalIgnoreCase))
-            ? Pack(container, signing, logger)
-            : Result.Failure<IByteSource>($"There is no {ManifestFileName} in the directory, and Windows cannot install a package without one. Provide the manifest metadata to generate it.");
+        return container.Resources
+            .TryFirst(resource => string.Equals(resource.Name, ManifestFileName, StringComparison.OrdinalIgnoreCase))
+            .Match(
+                manifest => WithOwnManifest(container, manifest, metadata, sourceIcon, logger),
+                () => metadata
+                    .ToResult($"There is no {ManifestFileName} in the directory, and Windows cannot install a package without one. Provide the manifest metadata to generate it.")
+                    .Bind(value => WithGeneratedManifest(container, value, sourceIcon, logger)));
     }
 
-    private static Result<IByteSource> Pack(IContainer container, Maybe<MsixSigningContext> signing, Maybe<ILogger> logger)
+    public Maybe<string> Publisher => Maybe.From(Manifest.Root!.Elements()
+        .FirstOrDefault(element => element.Name.LocalName == "Identity")?.Attribute("Publisher")?.Value!);
+
+    /// <summary>
+    /// Fails with everything that the Microsoft Store would reject.
+    /// </summary>
+    public Result<Msix> EnsureReadyForStore()
     {
-        return new Core.MsixPackager(signing, logger).Pack(container);
+        var problems = StoreRequirements.ProblemsOf(Manifest, Files)
+            .Concat(HasPlaceholders ? ["The package has plain placeholders instead of the images of the app. Provide its icon (--icon)."] : Array.Empty<string>())
+            .ToList();
+
+        return Result.SuccessIf(problems.Count == 0, this,
+            $"The package is not ready for the Microsoft Store:{string.Concat(problems.Select(problem => $"\n  - {problem}"))}");
     }
 
-    public static Result<IByteSource> FromDirectoryAndMetadata(
+    public Result<IByteSource> Pack(Maybe<MsixSigningContext> signing, Maybe<ILogger> logger)
+    {
+        return new Core.MsixPackager(signing, logger).Pack(Files);
+    }
+
+    private static Task<Result<Msix>> WithOwnManifest(
+        IContainer container,
+        INamedByteSource manifest,
+        Maybe<AppManifestMetadata> metadata,
+        Maybe<byte[]> sourceIcon,
+        Maybe<ILogger> logger)
+    {
+        if (metadata.HasValue)
+        {
+            logger.Execute(log => log.Warning("The directory has its own {Manifest}, so it is used as it is and the options that describe the manifest have no effect", manifest.Name));
+        }
+
+        var assets = sourceIcon.Match(MsixAssetGenerator.Generate, () => Result.Success(NoAssets));
+
+        return manifest.ReadAll()
+            .Bind(content => Result.Try(() => XDocument.Load(new MemoryStream(content)), exception => $"{manifest.Name} is not valid XML: {exception.Message}"))
+            .Bind(document => assets.Map(images => new Msix(Merge(container, Images(images)), document, false)));
+    }
+
+    private static Task<Result<Msix>> WithGeneratedManifest(
         IContainer container,
         AppManifestMetadata metadata,
         Maybe<byte[]> sourceIcon,
-        Maybe<MsixSigningContext> signing,
         Maybe<ILogger> logger)
     {
-        var generateAppManifest = AppManifestGenerator.GenerateAppManifest(metadata);
-        var appxManifest = new Zafiro.DivineBytes.Resource(ManifestFileName, ByteSource.FromString(generateAppManifest));
-        var extraResources = new List<INamedByteSource> { appxManifest };
-
-        var assetsResult = sourceIcon.HasValue
+        var assets = sourceIcon.HasValue
             ? MsixAssetGenerator.Generate(sourceIcon.Value)
             : MissingAssets(container, logger);
-        if (assetsResult.IsFailure)
-            return Result.Failure<IByteSource>($"Failed to generate visual assets: {assetsResult.Error}");
 
-        foreach (var (path, data) in assetsResult.Value)
-        {
-            extraResources.Add(new Zafiro.DivineBytes.Resource(path.Replace('\\', '/'), ByteSource.FromBytes(data)));
-        }
+        return
+            from executable in MainExecutable.Find(container, Maybe.From(metadata.Executable!))
+            from version in PackageVersion.Parse(metadata.Version)
+            from architecture in Maybe.From(metadata.ProcessorArchitecture!).Match(
+                given => Task.FromResult(Result.Success(given)),
+                () => MainExecutable.ArchitectureOf(executable))
+            from images in assets.MapError(error => $"Failed to generate visual assets: {error}")
+            let manifest = AppManifestGenerator.GenerateAppManifest(metadata.With(MainExecutable.PathOf(executable), architecture, version))
+            let manifestFile = new Zafiro.DivineBytes.Resource(ManifestFileName, ByteSource.FromString(manifest))
+            select new Msix(
+                Merge(container, Images(images).Prepend(manifestFile).ToList()),
+                XDocument.Parse(manifest),
+                sourceIcon.HasNoValue && images.Count > 0);
+    }
 
+    private static IReadOnlyDictionary<string, byte[]> NoAssets => new Dictionary<string, byte[]>();
+
+    private static IReadOnlyList<INamedByteSource> Images(IReadOnlyDictionary<string, byte[]> assets)
+    {
+        return assets
+            .Select(asset => new Zafiro.DivineBytes.Resource(asset.Key.Replace('\\', '/'), ByteSource.FromBytes(asset.Value)))
+            .ToList<INamedByteSource>();
+    }
+
+    private static IContainer Merge(IContainer container, IReadOnlyList<INamedByteSource> extraResources)
+    {
         var generatedPaths = new HashSet<string>(
             extraResources.Select(r => r.Name),
             StringComparer.OrdinalIgnoreCase);
@@ -78,11 +137,9 @@ internal class Msix
                 ? (INamedContainer)new FilteredNamedContainer(sc, excludeNames)
                 : sc);
 
-        var finalContainer = new RootContainer(
+        return new RootContainer(
             dedupedOriginalResources.Concat(extraResources),
             filteredSubcontainers);
-
-        return Pack(finalContainer, signing, logger);
     }
 
     /// <summary>

@@ -23,32 +23,25 @@ public static class MsixCommand
         var outputFile = new Option<FileInfo>("--output") { Description = "Output .msix file", Required = true };
         var msixOptions = new MsixOptionSet();
 
-        var packCmd = new Command("from-directory") { Description = "Create an MSIX from a directory. If no AppxManifest.xml exists in the directory, one is generated from the provided options." };
+        var packCmd = new Command("from-directory") { Description = "Create an MSIX from a directory. If no AppxManifest.xml exists in the directory, one is generated from the provided options; an existing one is used as it is." };
         packCmd.Aliases.Add("pack");
         packCmd.Add(inputDir);
         packCmd.Add(outputFile);
         msixOptions.AddTo(packCmd);
+        packCmd.Add(msixOptions.Arch);
         packCmd.SetAction(async parseResult =>
         {
             var inDir = parseResult.GetValue(inputDir)!;
             var outFile = parseResult.GetValue(outputFile)!;
             await ExecutionWrapper.ExecuteWithLogging("msix-pack", outFile.FullName, async logger =>
             {
-                var storeValidation = msixOptions.ValidateForStore(parseResult);
-                if (storeValidation.IsFailure)
-                {
-                    logger.Error(storeValidation.Error);
-                    Environment.ExitCode = 1;
-                    return;
-                }
-
                 var forStore = parseResult.GetValue(msixOptions.ForStore);
                 var dirInfo = new System.IO.Abstractions.FileSystem().DirectoryInfo.New(inDir.FullName);
                 var container = new DirectoryContainer(dirInfo);
                 var metadata = msixOptions.Bind(parseResult);
                 var signing = msixOptions.BindSigning(parseResult);
                 var icon = msixOptions.BindIcon(parseResult);
-                var packager = new MsixPackager();
+                var packager = new MsixPackager { ForStore = forStore };
 
                 var result = await packager.Pack(container, metadata, signing, icon, logger)
                     .Bind(bytes => bytes.WriteTo(outFile.FullName));
@@ -61,7 +54,7 @@ public static class MsixCommand
                 else
                 {
                     logger.Information("Success");
-                    LogSigningInfo(logger, signing, metadata, forStore);
+                    LogSigningInfo(logger, signing, forStore);
                 }
             });
         });
@@ -79,14 +72,6 @@ public static class MsixCommand
             var archVal = parseResult.GetValue(project.Arch);
             var logger = Log.ForContext("command", "msix-from-project");
 
-            var storeValidation = fromProjectOptions.ValidateForStore(parseResult);
-            if (storeValidation.IsFailure)
-            {
-                logger.Error(storeValidation.Error);
-                Environment.ExitCode = 1;
-                return;
-            }
-
             var forStore = parseResult.GetValue(fromProjectOptions.ForStore);
             var metadata = fromProjectOptions.Bind(parseResult);
             var signing = fromProjectOptions.BindSigning(parseResult);
@@ -99,7 +84,6 @@ public static class MsixCommand
                     m.Name = src.Name;
                     m.Publisher = src.Publisher;
                     m.Version = src.Version;
-                    m.ProcessorArchitecture = src.ProcessorArchitecture;
                     m.DisplayName = src.DisplayName;
                     m.PublisherDisplayName = src.PublisherDisplayName;
                     m.AppId = src.AppId;
@@ -111,7 +95,7 @@ public static class MsixCommand
                 }
                 : null;
 
-            var result = await new MsixPackager().PackProject(
+            var result = await new MsixPackager { ForStore = forStore }.PackProject(
                 prj.FullName,
                 outFile.FullName,
                 metadataConfig,
@@ -131,13 +115,13 @@ public static class MsixCommand
             result.WriteResult();
             if (result.IsSuccess)
             {
-                LogSigningInfo(logger, signing, metadata, forStore);
+                LogSigningInfo(logger, signing, forStore);
             }
         });
         msixCommand.Add(fromProject);
     }
 
-    private static void LogSigningInfo(ILogger logger, Maybe<SigningOptions> signing, Maybe<AppManifestMetadata> metadata, bool forStore)
+    private static void LogSigningInfo(ILogger logger, Maybe<SigningOptions> signing, bool forStore)
     {
         if (!signing.HasValue)
         {
@@ -145,8 +129,6 @@ public static class MsixCommand
             return;
         }
 
-        var publisher = signing.Value.PublisherCN
-            ?? metadata.Map(m => m.Publisher).GetValueOrDefault(MsixOptionSet.DefaultPublisher);
         var usedPfx = signing.Value.PfxPath.HasValue;
 
         logger.Information("");
@@ -162,11 +144,10 @@ public static class MsixCommand
             else
                 logger.Information("  Signed with self-signed certificate.");
 
-            logger.Information("  Publisher: {Publisher}", publisher);
             logger.Information("");
             logger.Information("  This package is ready for Microsoft Store submission.");
             logger.Information("  The Store will replace your signature with its own.");
-            logger.Information("  Make sure the Publisher above matches your Partner Center identity.");
+            logger.Information("  Make sure that its identity and names match Partner Center > your app > Product identity.");
         }
         else
         {
@@ -176,18 +157,19 @@ public static class MsixCommand
             if (usedPfx)
                 logger.Information("  Signed with PFX certificate: {PfxPath}", signing.Value.PfxPath.Value);
             else
-                logger.Information("  Signed with self-signed certificate ({Publisher}).", publisher);
+                logger.Information("  Signed with self-signed certificate.");
 
             logger.Information("");
             logger.Information("  This package works for development and sideloading.");
             logger.Information("  To submit to the Microsoft Store, add --for-store:");
             logger.Information("");
-            logger.Information("    --for-store --publisher \"CN=YOUR-PARTNER-CENTER-PUBLISHER-ID\"");
+            logger.Information("    --for-store --publisher \"CN=YOUR-PARTNER-CENTER-PUBLISHER-ID\" --publisher-display-name \"Your Name\"");
+            logger.Information("    --appId YOUR.PACKAGE.NAME --application-name \"Reserved name\" --icon icon.png");
             logger.Information("");
-            logger.Information("  To find your Publisher ID:");
+            logger.Information("  To find your identity:");
             logger.Information("    1. Go to https://partner.microsoft.com");
             logger.Information("    2. Navigate to your app > Product Identity");
-            logger.Information("    3. Copy the 'Package/Identity/Publisher' value");
+            logger.Information("    3. Copy the 'Package/Identity' and 'Package/Properties' values");
         }
 
         logger.Information("");
@@ -204,20 +186,18 @@ public class MsixOptionSet
     public Option<string> ApplicationName { get; } = new("--application-name") { Description = "Display name of the application" };
     public Option<string> Publisher { get; } = new("--publisher") { Description = "Publisher identity (e.g. CN=YourName or CN=GUID from Partner Center)", Required = true };
     public Option<string> PublisherDisplayName { get; } = new("--publisher-display-name") { Description = "Publisher display name shown to users" };
-    public Option<string> Version { get; } = new("--version") { Description = "Package version (x.y.z.w format)" };
+    public Option<string> Version { get; } = new("--version") { Description = "Package version (x.y.z.w format, where the missing numbers are 0)" };
     public Option<string> AppId { get; } = new("--appId") { Description = "Application identity name (reverse DNS, e.g. com.company.app)" };
-    public Option<string> ExecutableName { get; } = new("--executable-name") { Description = "Main executable file name (e.g. MyApp.exe)" };
+    public Option<string> ExecutableName { get; } = new("--executable-name") { Description = "Main executable file name (e.g. MyApp.exe). Default: the one the project builds, or the only one in the directory" };
     public Option<string> Description { get; } = new("--description") { Description = "Application description" };
     public Option<FileInfo?> Icon { get; } = new("--icon") { Description = "Source icon (PNG) for generating all visual assets" };
-    public Option<string> Arch { get; } = new("--arch") { Description = "Processor architecture: x64, x86, arm64" };
+    public Option<string> Arch { get; } = new("--arch") { Description = "Processor architecture: x64, x86, arm64 (default: the one of the executable)" };
     public Option<FileInfo?> Pfx { get; } = new("--pfx") { Description = "PFX certificate file for signing (optional; self-signed if omitted). Its subject must be the --publisher" };
     public Option<string?> PfxPassword { get; } = new("--pfx-password") { Description = "Password for PFX certificate" };
     public Option<string?> TimestampUrl { get; } = new("--timestamp-url") { Description = "RFC 3161 timestamp server URL used when signing with --pfx (default: http://timestamp.digicert.com; pass 'none' to disable)" };
     public Option<string> BackgroundColor { get; } = new("--background-color") { Description = "Tile background color (default: transparent)" };
     public Option<bool> Sign { get; } = new("--sign") { Description = "Sign the package (default: true)", DefaultValueFactory = _ => true };
-    public Option<bool> ForStore { get; } = new("--for-store") { Description = "Validate that the package is ready for Microsoft Store submission (requires --publisher)" };
-
-    internal const string DefaultPublisher = "CN=DeveloperPackage";
+    public Option<bool> ForStore { get; } = new("--for-store") { Description = "Fail if the Microsoft Store would reject the package: identity, names, version, icon and executable" };
 
     public MsixOptionSet()
     {
@@ -234,7 +214,6 @@ public class MsixOptionSet
         command.Add(ExecutableName);
         command.Add(Description);
         command.Add(Icon);
-        command.Add(Arch);
         command.Add(Pfx);
         command.Add(PfxPassword);
         command.Add(TimestampUrl);
@@ -250,7 +229,7 @@ public class MsixOptionSet
 
         var effectivePublisher = !string.IsNullOrWhiteSpace(publisher)
             ? publisher
-            : sign ? DefaultPublisher : null;
+            : sign ? AppManifestMetadata.DevelopmentPublisher : null;
 
         if (effectivePublisher == null)
             return Maybe<AppManifestMetadata>.None;
@@ -262,6 +241,7 @@ public class MsixOptionSet
         {
             metadata.DisplayName = name;
             metadata.AppDisplayName = name;
+            metadata.AppDescription = name;
             metadata.ShortName = name;
         }
 
@@ -279,7 +259,7 @@ public class MsixOptionSet
         if (!string.IsNullOrWhiteSpace(appId))
         {
             metadata.Name = appId;
-            metadata.AppId = appId.Contains('.') ? appId.Split('.').Last() : appId;
+            metadata.AppId = ApplicationIdFrom(appId);
         }
 
         var exe = parseResult.GetValue(ExecutableName);
@@ -301,6 +281,13 @@ public class MsixOptionSet
         return Maybe<AppManifestMetadata>.From(metadata);
     }
 
+    // Windows only accepts letters and digits, starting with a letter, while identity names can also have dashes
+    private static string ApplicationIdFrom(string identityName)
+    {
+        var id = string.Concat(identityName.Split('.').Last().Where(char.IsAsciiLetterOrDigit));
+        return id != "" && char.IsAsciiLetter(id[0]) ? id : $"App{id}";
+    }
+
     public Maybe<SigningOptions> BindSigning(ParseResult parseResult)
     {
         var publisher = parseResult.GetValue(Publisher);
@@ -310,13 +297,9 @@ public class MsixOptionSet
         if (!sign && pfx == null)
             return Maybe<SigningOptions>.None;
 
-        var effectivePublisher = !string.IsNullOrWhiteSpace(publisher)
-            ? publisher
-            : DefaultPublisher;
-
         var options = new SigningOptions
         {
-            PublisherCN = effectivePublisher,
+            PublisherCN = string.IsNullOrWhiteSpace(publisher) ? null : publisher,
             PfxPath = pfx != null ? Maybe<string>.From(pfx.FullName) : Maybe<string>.None,
             PfxPassword = Maybe<string>.From(parseResult.GetValue(PfxPassword) ?? string.Empty),
             TimestampUrl = Maybe.From(parseResult.GetValue(TimestampUrl)!),
@@ -332,35 +315,5 @@ public class MsixOptionSet
             return Maybe<byte[]>.None;
 
         return Maybe<byte[]>.From(File.ReadAllBytes(iconFile.FullName));
-    }
-
-    public Result ValidateForStore(ParseResult parseResult)
-    {
-        if (!parseResult.GetValue(ForStore))
-            return Result.Success();
-
-        var publisher = parseResult.GetValue(Publisher);
-        if (string.IsNullOrWhiteSpace(publisher))
-        {
-            return Result.Failure(
-                "--for-store requires --publisher with your Partner Center identity.\n" +
-                "\n" +
-                "  To find your Publisher ID:\n" +
-                "    1. Go to https://partner.microsoft.com\n" +
-                "    2. Navigate to your app > Product Identity\n" +
-                "    3. Copy the 'Package/Identity/Publisher' value\n" +
-                "\n" +
-                "  Example:\n" +
-                "    --for-store --publisher \"CN=XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX\"");
-        }
-
-        if (publisher == DefaultPublisher)
-        {
-            return Result.Failure(
-                $"--for-store cannot use the default publisher ({DefaultPublisher}).\n" +
-                "  Please provide your actual Partner Center publisher identity.");
-        }
-
-        return Result.Success();
     }
 }
