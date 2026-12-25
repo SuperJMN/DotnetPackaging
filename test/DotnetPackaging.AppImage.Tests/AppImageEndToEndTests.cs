@@ -11,8 +11,6 @@ using FluentAssertions;
 using Serilog;
 using Serilog.Core;
 using Serilog.Events;
-using SixLabors.ImageSharp;
-using SixLabors.ImageSharp.PixelFormats;
 using Zafiro.DivineBytes;
 using Zafiro.DivineBytes.Unix;
 
@@ -65,7 +63,7 @@ public class AppImageEndToEndTests
     public async Task Pack_includes_the_icon_given_explicitly()
     {
         var root = Helpers.CreateApplicationRoot(withIcons: false);
-        var icon = await CreateIcon(new Rgba32(255, 0, 0));
+        var icon = await CreateIcon(255, 0, 0);
         var metadata = new AppImagePackagerMetadata();
         metadata.PackageOptions.WithIcon(icon);
 
@@ -78,7 +76,7 @@ public class AppImageEndToEndTests
     [Fact]
     public async Task Pack_prefers_the_explicit_icon_over_discovered_ones()
     {
-        var discoveredIcon = await CreateIcon(new Rgba32(0, 0, 255));
+        var discoveredIcon = await CreateIcon(0, 0, 255);
         var rootResult = new Dictionary<string, IByteSource>
         {
             ["SampleApp"] = ByteSource.FromBytes(Helpers.CreateElfBytes()),
@@ -86,7 +84,7 @@ public class AppImageEndToEndTests
             ["icon.png"] = discoveredIcon,
         }.ToRootContainer();
         rootResult.Should().Succeed();
-        var icon = await CreateIcon(new Rgba32(255, 0, 0));
+        var icon = await CreateIcon(255, 0, 0);
         var metadata = new AppImagePackagerMetadata();
         metadata.PackageOptions.WithIcon(icon);
 
@@ -113,7 +111,7 @@ public class AppImageEndToEndTests
     public async Task Pack_places_the_explicit_icon_at_the_appdir_root()
     {
         var root = Helpers.CreateApplicationRoot(withIcons: false);
-        var icon = await CreateIcon(new Rgba32(255, 0, 0));
+        var icon = await CreateIcon(255, 0, 0);
         var metadata = new AppImagePackagerMetadata();
         metadata.PackageOptions.WithIcon(icon);
 
@@ -346,10 +344,9 @@ public class AppImageEndToEndTests
         return SquashFSTests.SquashFsReader.Walk(squashFs).ToDictionary(entry => entry.Path, entry => entry.Content);
     }
 
-    private static async Task<IIcon> CreateIcon(Rgba32 color)
+    private static async Task<IIcon> CreateIcon(byte red, byte green, byte blue)
     {
-        using var image = new Image<Rgba32>(64, 64, color);
-        var icon = await Icon.FromImage(image);
+        var icon = await Icon.FromByteSource(ByteSource.FromBytes(RasterImage.Solid(64, 64, red, green, blue).ToPng()));
         icon.Should().Succeed();
         return icon.Value;
     }

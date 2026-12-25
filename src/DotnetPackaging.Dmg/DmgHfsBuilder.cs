@@ -4,9 +4,6 @@ using CSharpFunctionalExtensions;
 using DotnetPackaging.Dmg.Hfs.Builder;
 using DotnetPackaging.Dmg.Hfs.Files;
 using DotnetPackaging.Formats.Dmg.Udif;
-using SixLabors.ImageSharp;
-using SixLabors.ImageSharp.Formats.Png;
-using SixLabors.ImageSharp.Processing;
 using Zafiro.DivineBytes;
 using Path = System.IO.Path;
 #if NET6_0_OR_GREATER
@@ -392,11 +389,10 @@ internal static class DmgHfsBuilder
 
         if (size > 1024)
         {
-            using var image = Image.Load(pngBytes);
-            image.Mutate(ctx => ctx.Resize(1024, 1024));
-            await using var ms = new MemoryStream();
-            await image.SaveAsync(ms, PngFormat.Instance);
-            pngBytes = ms.ToArray();
+            var image = RasterImage.Decode(pngBytes);
+            pngBytes = image.IsSuccess
+                ? image.Value.FitTo(1024, 1024).ToPng()
+                : throw new InvalidOperationException($"Could not read 'icon': {image.Error}");
             size = 1024;
         }
 

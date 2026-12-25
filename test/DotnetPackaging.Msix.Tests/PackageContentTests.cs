@@ -3,11 +3,9 @@ using System.IO.Compression;
 using System.Text;
 using System.Xml.Linq;
 using CSharpFunctionalExtensions;
+using DotnetPackaging;
 using DotnetPackaging.Msix;
 using DotnetPackaging.Msix.Core.Manifest;
-using SixLabors.ImageSharp;
-using SixLabors.ImageSharp.Formats.Bmp;
-using SixLabors.ImageSharp.PixelFormats;
 using Xunit;
 using Zafiro.DivineBytes;
 
@@ -15,7 +13,6 @@ namespace MsixPackaging.Tests;
 
 public class PackageContentTests
 {
-    private const int BitmapFileHeaderSize = 14;
 
     [Fact]
     public async Task Directory_without_manifest_cannot_be_packed_without_metadata()
@@ -81,27 +78,27 @@ public class PackageContentTests
     [Fact]
     public async Task Ico_with_a_png_image_is_an_icon()
     {
-        using var zip = await Pack(Files(), Ico((16, 32, Png(16, Color.Red)), (0, 32, Png(256, Color.Blue))));
+        using var zip = await Pack(Files(), Ico((16, 32, RasterImage.Solid(16, 16, 255, 0, 0).ToPng()), (0, 32, RasterImage.Solid(256, 256, 0, 0, 255).ToPng())));
 
-        Assert.Equal(Color.Blue.ToPixel<Rgba32>(), CenterOf(zip, "Assets/Square150x150Logo.png"));
+        Assert.Equal([0, 0, 255, 255], CenterOf(zip, "Assets/Square150x150Logo.png"));
     }
 
     [Theory]
-    [InlineData(BmpBitsPerPixel.Pixel32)]
-    [InlineData(BmpBitsPerPixel.Pixel24)]
-    public async Task Ico_with_a_bitmap_is_an_icon(BmpBitsPerPixel depth)
+    [InlineData(32)]
+    [InlineData(24)]
+    public async Task Ico_with_a_bitmap_is_an_icon(int bitsPerPixel)
     {
-        using var zip = await Pack(Files(), Ico((32, (int)depth, Dib(32, Color.Lime, depth, mask: 0x00))));
+        using var zip = await Pack(Files(), Ico((32, bitsPerPixel, GreenDib(32, bitsPerPixel, mask: 0x00))));
 
-        Assert.Equal(Color.Lime.ToPixel<Rgba32>(), CenterOf(zip, "Assets/Square150x150Logo.png"));
+        Assert.Equal([0, 255, 0, 255], CenterOf(zip, "Assets/Square150x150Logo.png"));
     }
 
     [Fact]
     public async Task Mask_of_an_ico_makes_it_transparent()
     {
-        using var zip = await Pack(Files(), Ico((32, 24, Dib(32, Color.Lime, BmpBitsPerPixel.Pixel24, mask: 0xFF))));
+        using var zip = await Pack(Files(), Ico((32, 24, GreenDib(32, 24, mask: 0xFF))));
 
-        Assert.Equal(0, CenterOf(zip, "Assets/Square150x150Logo.png").A);
+        Assert.Equal(0, CenterOf(zip, "Assets/Square150x150Logo.png")[3]);
     }
 
     private static RootContainer Files() => new([new Resource("App.exe", ByteSource.FromString("exe"))], []);
@@ -123,29 +120,25 @@ public class PackageContentTests
         return content.ToArray();
     }
 
-    private static Rgba32 CenterOf(ZipArchive zip, string name)
+    // Red, green, blue and alpha
+    private static byte[] CenterOf(ZipArchive zip, string name)
     {
-        using var image = Image.Load<Rgba32>(Read(zip, name));
-        return image[image.Width / 2, image.Height / 2];
-    }
-
-    private static byte[] Png(int size, Color color)
-    {
-        using var image = new Image<Rgba32>(size, size, color.ToPixel<Rgba32>());
-        using var stream = new MemoryStream();
-        image.SaveAsPng(stream);
-        return stream.ToArray();
+        var image = RasterImage.Decode(Read(zip, name)).Value;
+        var pixel = image.Height / 2 * image.Width + image.Width / 2;
+        return image.Pixels[(pixel * 4)..(pixel * 4 + 4)];
     }
 
     // A bitmap as icons store it: without file header, with twice the height and followed by the mask
-    private static byte[] Dib(int size, Color color, BmpBitsPerPixel depth, byte mask)
+    private static byte[] GreenDib(int size, int bitsPerPixel, byte mask)
     {
-        using var image = new Image<Rgba32>(size, size, color.ToPixel<Rgba32>());
-        using var stream = new MemoryStream();
-        image.SaveAsBmp(stream, new BmpEncoder { BitsPerPixel = depth });
-        var bitmap = stream.ToArray()[BitmapFileHeaderSize..];
-        BinaryPrimitives.WriteInt32LittleEndian(bitmap.AsSpan(8), size * 2);
-        return [..bitmap, ..Enumerable.Repeat(mask, size / 8 * size)];
+        var header = new byte[40];
+        BinaryPrimitives.WriteInt32LittleEndian(header, header.Length);
+        BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(4), size);
+        BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(8), size * 2);
+        BinaryPrimitives.WriteInt16LittleEndian(header.AsSpan(12), 1);
+        BinaryPrimitives.WriteInt16LittleEndian(header.AsSpan(14), (short)bitsPerPixel);
+        byte[] pixel = bitsPerPixel == 32 ? [0, 255, 0, 255] : [0, 255, 0];
+        return [..header, ..Enumerable.Repeat(pixel, size * size).SelectMany(x => x), ..Enumerable.Repeat(mask, size / 8 * size)];
     }
 
     private static byte[] Ico(params (int Width, int Bits, byte[] Content)[] images)

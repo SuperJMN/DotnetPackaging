@@ -8,9 +8,6 @@ using DotnetPackaging.Dmg.Hfs.Files;
 using DotnetPackaging.Dmg.Verification;
 using DotnetPackaging.Formats.Dmg.Udif;
 using FluentAssertions;
-using SixLabors.ImageSharp;
-using SixLabors.ImageSharp.Formats.Png;
-using SixLabors.ImageSharp.PixelFormats;
 using Zafiro.DivineBytes;
 using Path = System.IO.Path;
 
@@ -322,11 +319,9 @@ public class DmgHfsBuilderTests
         Directory.CreateDirectory(publish);
         await File.WriteAllTextAsync(Path.Combine(publish, "TestApp"), "exe");
 
-        using var oversized = new Image<Rgba32>(1200, 1200);
-        await using var pngStream = new MemoryStream();
-        await oversized.SaveAsync(pngStream, PngFormat.Instance);
+        var oversized = RasterImage.Solid(1200, 1200, 66, 133, 244).ToPng();
 
-        var iconResult = await Icon.FromByteSource(ByteSource.FromBytes(pngStream.ToArray()));
+        var iconResult = await Icon.FromByteSource(ByteSource.FromBytes(oversized));
         iconResult.IsSuccess.Should().BeTrue();
         iconResult.Value.Size.Should().Be(2048);
 
@@ -344,7 +339,7 @@ public class DmgHfsBuilderTests
         Encoding.ASCII.GetString(icnsBytes, 8, 4).Should().Be("ic10");
 
         var embeddedPng = icnsBytes.AsSpan(16).ToArray();
-        using var decoded = Image.Load(embeddedPng);
+        var decoded = RasterImage.Decode(embeddedPng).Value;
         decoded.Width.Should().Be(1024);
         decoded.Height.Should().Be(1024);
     }
