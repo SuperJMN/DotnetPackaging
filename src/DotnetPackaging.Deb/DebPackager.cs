@@ -32,6 +32,7 @@ public sealed class DebPackager
 
         return BuildUtils.GetExecutable(container, setup, log)
             .Bind(exec => BuildUtils.GetArch(setup, exec).Map(arch => (exec, arch)))
+            .Bind(tuple => ExecutableFiles.Find(container, tuple.exec.FullPath().ToString()).Map(executables => (tuple.exec, tuple.arch, executables)))
             .Bind(async tuple =>
             {
                 var packageMetadata = await BuildUtils.CreateMetadata(
@@ -48,7 +49,7 @@ public sealed class DebPackager
                     return Result.Failure<IByteSource>($"Debian package name '{packageMetadata.Package}' must start with an ASCII letter or digit.");
                 }
 
-                var entries = TarEntryBuilder.From(container, packageMetadata, tuple.exec, log).ToArray();
+                var entries = TarEntryBuilder.From(container, packageMetadata, tuple.exec, tuple.executables, log).ToArray();
                 var scripts = BuildMaintainerScripts(packageMetadata);
                 var deb = new Archives.Deb.DebFile(packageMetadata, entries, scripts);
                 return Result.Success<IByteSource>(DebMixin.ToByteSource(deb));

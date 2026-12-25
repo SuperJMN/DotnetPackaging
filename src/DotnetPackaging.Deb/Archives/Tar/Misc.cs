@@ -5,8 +5,8 @@ public static class Misc
     public static TarFileProperties RegularFileProperties() => new()
     {
         Mode = UnixPermissions.Parse("644"),
-        GroupId = 1000,
-        OwnerId = 1000,
+        GroupId = 0,
+        OwnerId = 0,
         GroupName = "root",
         OwnerUsername = "root",
         LastModification = DateTimeOffset.Now

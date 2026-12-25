@@ -139,8 +139,8 @@ internal static class DmgHfsBuilder
                         path.EndsWith(".icns", StringComparison.OrdinalIgnoreCase) ||
                         IsRootInfoPlist(sourceFolder, path) ||
                         IsDmgAdornment(sourceFolder, path),
-                path => IsExecutablePath(sourceFolder, path, exeName) ? HfsFileModes.Regular0755 : HfsFileModes.Regular0644,
-                _ => HfsFileModes.Regular0644);
+                path => IsExecutablePath(sourceFolder, path, exeName) ? HfsFileModes.Regular0755 : GetModeFromContent(path),
+                GetModeFromContent);
 
             // Handle icon
             var appIcon = await PrepareAppIcon(sourceFolder, resourcesDir, icon, iconIcns);
@@ -322,6 +322,11 @@ internal static class DmgHfsBuilder
                && string.Equals(Path.GetDirectoryName(path), sourceFolder, StringComparison.OrdinalIgnoreCase);
     }
 
+    private static ushort GetModeFromContent(string path)
+    {
+        return MacProgram.IsProgram(path) ? HfsFileModes.Regular0755 : HfsFileModes.Regular0644;
+    }
+
     private static ushort GetFileMode(string path)
     {
 #if NET6_0_OR_GREATER
@@ -338,8 +343,8 @@ internal static class DmgHfsBuilder
 
     private static void AddFileFromPath(HfsDirectory target, string fileName, string path, ushort? fileMode = null)
     {
-        var fileInfo = new FileInfo(path);
-        target.AddFile(fileName, FileByteSource.OpenRead(fileInfo), fileInfo.Length, fileMode ?? GetFileMode(path));
+        var content = FileByteSource.OpenRead(path);
+        target.AddFile(fileName, content, content.Length.Value, fileMode ?? GetFileMode(path));
     }
 
     private static async Task<Maybe<string>> PrepareAppIcon(

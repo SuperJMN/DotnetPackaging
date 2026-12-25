@@ -6,10 +6,8 @@ using DotnetPackaging.Exe;
 using DotnetPackaging.Exe.Metadata;
 using Serilog;
 using Zafiro.DivineBytes;
-using Zafiro.DivineBytes.System.IO;
 using Directory = System.IO.Directory;
 using File = System.IO.File;
-using System.IO.Abstractions;
 
 namespace DotnetPackaging.Tool.Commands;
 
@@ -107,7 +105,7 @@ public static class ExeCommand
                     return;
                 }
 
-                var containerResult = new DirectoryContainer(new DirectoryInfoWrapper(new FileSystem(), inDir)).AsRoot();
+                var containerResult = new FileSystemContainer(inDir).AsRoot();
 
                 var stubBytes = stub != null
                     ? FileByteSource.OpenRead(stub)
@@ -210,7 +208,7 @@ public static class ExeCommand
                     return;
                 }
 
-                var containerResult = new DirectoryContainer(new DirectoryInfoWrapper(new FileSystem(), inDir)).AsRoot();
+                var containerResult = new FileSystemContainer(inDir).AsRoot();
 
                 var stubBytes = stub != null
                     ? FileByteSource.OpenRead(stub)

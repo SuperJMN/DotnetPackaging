@@ -9,28 +9,28 @@ internal static class RpmLayoutBuilder
 {
     private static readonly Encoding Utf8NoBom = new UTF8Encoding(false);
 
-    public static RpmLayout Build(IContainer container, PackageMetadata metadata, INamedByteSourceWithPath executable, ILogger logger)
+    public static RpmLayout Build(IContainer container, PackageMetadata metadata, INamedByteSourceWithPath executable, IReadOnlySet<string> executables, ILogger logger)
     {
         var entries = new List<RpmEntry>();
         var appDir = $"/opt/{metadata.Package}";
         var executableRelativePath = executable.Path == DivinePath.Empty ? executable.Name : executable.FullPath().ToString();
         var execAbsolutePath = NormalizePath($"{appDir}/{executableRelativePath}");
 
-        entries.AddRange(FilesFromContainer(container, metadata, executable, appDir));
+        entries.AddRange(FilesFromContainer(container, executables, appDir));
         entries.AddRange(ImplicitFiles(metadata, execAbsolutePath, logger));
 
         var directoryEntries = BuildDirectoryEntries(entries, appDir);
         return new RpmLayout(directoryEntries.Concat(entries).ToList());
     }
 
-    private static IEnumerable<RpmEntry> FilesFromContainer(IContainer container, PackageMetadata metadata, INamedByteSourceWithPath executable, string appDir)
+    private static IEnumerable<RpmEntry> FilesFromContainer(IContainer container, IReadOnlySet<string> executables, string appDir)
     {
         return container.ResourcesWithPathsRecursive()
             .Select(resource =>
             {
                 var relative = resource.Path == DivinePath.Empty ? resource.Name : resource.FullPath().ToString();
                 var path = NormalizePath($"{appDir}/{relative}");
-                var properties = GetFileProperties(resource, executable);
+                var properties = GetFileProperties(resource, executables);
                 return new RpmEntry(path, properties, resource, RpmEntryType.File);
             });
     }
@@ -119,12 +119,9 @@ internal static class RpmLayoutBuilder
         }
     }
 
-    private static UnixFileProperties GetFileProperties(INamedByteSourceWithPath file, INamedByteSourceWithPath executable)
+    private static UnixFileProperties GetFileProperties(INamedByteSourceWithPath file, IReadOnlySet<string> executables)
     {
-        var isExecutable = string.Equals(file.Name, executable.Name, StringComparison.Ordinal)
-                           && file.Path.Value == executable.Path.Value;
-
-        return isExecutable ? UnixFileProperties.ExecutableFileProperties() : UnixFileProperties.RegularFileProperties();
+        return executables.Contains(file.FullPath().ToString()) ? UnixFileProperties.ExecutableFileProperties() : UnixFileProperties.RegularFileProperties();
     }
 
     private static string NormalizePath(string path)

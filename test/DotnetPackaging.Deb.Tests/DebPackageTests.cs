@@ -16,7 +16,7 @@ public class DebPackageTests
         fixture.ArEntries.Should().HaveCount(3);
         fixture.PackageBytes[..8].Should().Equal(Encoding.ASCII.GetBytes("!<arch>\n"));
 
-        fixture.ArEntries.Select(e => e.Name).Should().ContainInOrder("debian-binary", "control.tar", "data.tar");
+        fixture.ArEntries.Select(e => e.Name).Should().ContainInOrder("debian-binary", "control.tar.gz", "data.tar.gz");
 
         var debianBinary = fixture.GetEntry("debian-binary");
         Encoding.ASCII.GetString(debianBinary.Data).Should().Be("2.0\n");
@@ -25,8 +25,8 @@ public class DebPackageTests
     [Fact]
     public void Control_tar_contains_expected_metadata()
     {
-        var controlEntry = fixture.GetEntry("control.tar");
-        var controlTar = TarArchiveReader.ReadEntries(controlEntry.Data);
+        var controlEntry = fixture.GetEntry("control.tar.gz");
+        var controlTar = TarArchiveReader.ReadCompressedEntries(controlEntry.Data);
         controlTar.Select(e => e.Name).Should().Contain("control");
 
         var controlFile = controlTar.Single(e => e.Name == "control");
@@ -42,8 +42,8 @@ public class DebPackageTests
     [Fact]
     public void Data_tar_includes_payload_and_launchers()
     {
-        var dataEntry = fixture.GetEntry("data.tar");
-        var dataTar = TarArchiveReader.ReadEntries(dataEntry.Data);
+        var dataEntry = fixture.GetEntry("data.tar.gz");
+        var dataTar = TarArchiveReader.ReadCompressedEntries(dataEntry.Data);
 
         dataTar.Select(e => e.Name).Should().Contain(new[]
         {

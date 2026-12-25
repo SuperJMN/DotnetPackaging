@@ -43,19 +43,8 @@ internal class AppImageFactory
             return Result.Failure<AppImageContainer>(runtimeResult.Error);
         }
 
-        var executableInfo = new Executable
-        {
-            Resource = executable,
-            Architecture = architecture
-        };
-
-        var unixDirectory = Result.Try(() => rootContainer.ToUnixDirectory(new MetadataResolver(executableInfo)));
-        if (unixDirectory.IsFailure)
-        {
-            return Result.Failure<AppImageContainer>(unixDirectory.Error);
-        }
-
-        return Result.Success(new AppImageContainer(runtimeResult.Value, unixDirectory.Value));
+        return await AppDirPermissions.Apply(rootContainer, planResult.Value.ExecutableTargetPath)
+            .Map(unixDirectory => new AppImageContainer(runtimeResult.Value, unixDirectory));
     }
 
     // Build an AppDir container from a raw application directory
@@ -92,7 +81,7 @@ internal class AppImageFactory
         {
             // Use the appDir container as-is; assume it already contains AppRun, .desktop, icons, etc.
             var appImage = from rt in runtimeProvider.Create(executable.Architecture).Bind(runtime => runtime.With(options.UpdateInformation))
-                             from unixDir in Result.Try(() => appDir.ToUnixDirectory(new MetadataResolver(executable)))
+                             from unixDir in AppDirPermissions.Apply(appDir, executable.Resource.FullPath().ToString())
                              select new AppImageContainer(rt, unixDir);
             return appImage;
         });
@@ -268,6 +257,6 @@ internal class AppImageFactory
 
 internal class Executable
 {
-    public INamedByteSource Resource { get; set; }
+    public INamedByteSourceWithPath Resource { get; set; }
     public Architecture Architecture { get; set; }
 }

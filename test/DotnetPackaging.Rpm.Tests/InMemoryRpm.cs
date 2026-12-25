@@ -7,7 +7,7 @@ namespace DotnetPackaging.Rpm.Tests;
 
 internal static class InMemoryRpm
 {
-    public static async Task<RpmArchive> Pack(FromDirectoryOptions options, bool withIcon = false, string executableName = "sample-app")
+    public static async Task<RpmArchive> Pack(FromDirectoryOptions options, bool withIcon = false, string executableName = "sample-app", params (string Path, string Content)[] scripts)
     {
         var files = new Dictionary<string, IByteSource>
         {
@@ -16,6 +16,11 @@ internal static class InMemoryRpm
         if (withIcon)
         {
             files["icon.svg"] = ByteSource.FromString("<svg xmlns=\"http://www.w3.org/2000/svg\"/>");
+        }
+
+        foreach (var (path, content) in scripts)
+        {
+            files[path] = ByteSource.FromString(content);
         }
 
         var root = files.ToRootContainer();

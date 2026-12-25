@@ -17,7 +17,7 @@ internal static class DebMixin
     {
         TarFile dataTarFile = new TarFile(debFile.Entries);
         var properties = DefaultProperties(debFile);
-        return new ArEntry("data.tar", dataTarFile.ToByteSource(), properties);
+        return new ArEntry("data.tar.gz", Compress(dataTarFile), properties);
     }
 
     private static ArEntry Signature(DebFile debFile)
@@ -33,7 +33,12 @@ internal static class DebMixin
     {
         var properties = DefaultProperties(debFile);
         var controlTarFile = ControlTarFile(debFile);
-        return new ArEntry("control.tar", controlTarFile.ToByteSource(), properties);
+        return new ArEntry("control.tar.gz", Compress(controlTarFile), properties);
+    }
+
+    private static IByteSource Compress(TarFile tarFile)
+    {
+        return tarFile.ToByteSource().Through(Pipe.GZip());
     }
 
     private static TarFile ControlTarFile(DebFile deb)
@@ -76,6 +81,11 @@ internal static class DebMixin
             deb.Metadata.Section.Map(s => $"Section: {s}"),
             deb.Metadata.Priority.Map(s => $"Priority: {s}"),
             deb.Metadata.Maintainer.Map(s => $"Maintainer: {s}"),
+            Maybe.From($"Installed-Size: {InstalledSize(deb)}"),
+            deb.Metadata.Recommends.Map(s => $"Recommends: {s}"),
+            deb.Metadata.Homepage.Or(deb.Metadata.Url).Map(uri => $"Homepage: {uri}"),
+            deb.Metadata.VcsGit.Map(s => $"Vcs-Git: {s}"),
+            deb.Metadata.VcsBrowser.Map(s => $"Vcs-Browser: {s}"),
             // Description is mandatory in Debian control files
             Maybe.From($"Description: {deb.Metadata.Description.GetValueOrDefault(deb.Metadata.Name)}"),
         };
@@ -105,17 +115,21 @@ internal static class DebMixin
             entries.Add(new FileTarEntry("./postrm", Utf8ByteSource(deb.Scripts.PostRm.Value), executableProperties));
         }
 
-        // TODO: Add other properties, too
-        //Homepage: {deb.ControlMetadata.Homepage}
-        //Vcs-Git: {deb.ControlMetadata.VcsGit}
-        //Vcs-Browser: {deb.ControlMetadata.VcsBrowser}
-        //License: {deb.ControlMetadata.License}
-        //Installed-Size: {deb.ControlMetadata.InstalledSize}
-        //Recommends: {deb.ControlMetadata.Recommends}
-
         var controlTarFile = new TarFile(entries.ToArray());
         return controlTarFile;
     }
+
+    // In KiB. Like dpkg-gencontrol, each file is rounded up and any other entry counts as 1
+    private static long InstalledSize(DebFile deb)
+    {
+        return deb.Metadata.InstalledSize
+            .Map(KibiBytes)
+            .GetValueOrDefault(() => deb.Entries.Sum(entry => entry is FileTarEntry file
+                ? KibiBytes(file.Content.KnownLength().GetValueOrDefault(0))
+                : 1));
+    }
+
+    private static long KibiBytes(long bytes) => (bytes + 1023) / 1024;
 
     private static IByteSource Utf8ByteSource(string value)
     {

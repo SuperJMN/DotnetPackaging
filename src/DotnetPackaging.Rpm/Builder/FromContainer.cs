@@ -38,8 +38,15 @@ internal class FromContainer
         var architecture = architectureResult.Value;
         logger.Information("Architecture resolved to {Arch}", architecture);
 
+        var executables = await ExecutableFiles.Find(root, executable.FullPath().ToString());
+        if (executables.IsFailure)
+        {
+            return Result.Failure<IByteSource>(executables.Error);
+        }
+
+
         var metadata = await BuildUtils.CreateMetadata(setup, root, architecture, executable, setup.IsTerminal.GetValueOrDefault(false), containerName, logger);
-        var plan = RpmLayoutBuilder.Build(root, metadata, executable, logger);
+        var plan = RpmLayoutBuilder.Build(root, metadata, executable, executables.Value, logger);
 
         return await RpmPackager.CreatePackage(metadata, plan);
     }

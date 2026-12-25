@@ -31,6 +31,7 @@ public sealed class RpmPackager
 
         return BuildUtils.GetExecutable(container, setup, log)
             .Bind(exec => BuildUtils.GetArch(setup, exec).Map(arch => (exec, arch)))
+            .Bind(tuple => ExecutableFiles.Find(container, tuple.exec.FullPath().ToString()).Map(executables => (tuple.exec, tuple.arch, executables)))
             .Bind(async tuple =>
             {
                 var packageMetadata = await BuildUtils.CreateMetadata(
@@ -42,7 +43,7 @@ public sealed class RpmPackager
                     Maybe<string>.None,
                     log);
 
-                var plan = RpmLayoutBuilder.Build(container, packageMetadata, tuple.exec, log);
+                var plan = RpmLayoutBuilder.Build(container, packageMetadata, tuple.exec, tuple.executables, log);
                 return await Builder.RpmPackager.CreatePackage(packageMetadata, plan);
             });
     }

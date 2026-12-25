@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.IO.Compression;
 using System.Runtime.InteropServices;
 using CSharpFunctionalExtensions;
 using DotnetPackaging;
@@ -23,11 +24,11 @@ public class DebPackageIntegrityTests
     [Fact]
     public void Control_and_data_tar_are_readable_with_SystemFormatsTar()
     {
-        var controlBytes = fixture.GetEntry("control.tar").Data;
+        var controlBytes = fixture.GetEntry("control.tar.gz").Data;
         var controlEntries = ReadTarNames(controlBytes);
         controlEntries.Should().Contain("./control");
 
-        var dataBytes = fixture.GetEntry("data.tar").Data;
+        var dataBytes = fixture.GetEntry("data.tar.gz").Data;
         var dataEntries = ReadTarNames(dataBytes);
         dataEntries.Should().Contain("./opt/sample-app/sample-app");
         dataEntries.Should().Contain("./usr/bin/sample-app");
@@ -39,7 +40,7 @@ public class DebPackageIntegrityTests
         var bytes = fixture.PackageBytes;
         var entries = ArArchiveReader.Read(bytes);
 
-        entries.Select(e => e.Name).Should().ContainInOrder("debian-binary", "control.tar", "data.tar");
+        entries.Select(e => e.Name).Should().ContainInOrder("debian-binary", "control.tar.gz", "data.tar.gz");
         var debianBinary = entries.Single(e => e.Name == "debian-binary");
         Encoding.ASCII.GetString(debianBinary.Data).Should().Be("2.0\n");
     }
@@ -150,9 +151,9 @@ public class DebPackageIntegrityTests
         }
     }
 
-    private static IReadOnlyList<string> ReadTarNames(byte[] tarBytes)
+    private static IReadOnlyList<string> ReadTarNames(byte[] compressedTar)
     {
-        using var stream = new MemoryStream(tarBytes);
+        using var stream = new GZipStream(new MemoryStream(compressedTar), CompressionMode.Decompress);
         using var reader = new TarReader(stream);
         var names = new List<string>();
         TarEntry? entry;

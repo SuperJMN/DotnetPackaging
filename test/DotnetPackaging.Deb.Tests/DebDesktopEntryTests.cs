@@ -17,7 +17,7 @@ public class DebDesktopEntryTests
             .WithKeywords(["cálculo", "math"])
             .WithVendor("Ñandú Labs");
 
-        var data = InMemoryDeb.Tar(await InMemoryDeb.Pack(options, withIcon: true), "data.tar");
+        var data = InMemoryDeb.Tar(await InMemoryDeb.Pack(options, withIcon: true), "data.tar.gz");
 
         data.Single(entry => entry.Name == "usr/share/applications/io.github.example.calculadora.desktop").Data
             .Should().Equal(Encoding.UTF8.GetBytes(
@@ -37,7 +37,7 @@ public class DebDesktopEntryTests
     [Fact]
     public async Task Desktop_entry_without_categories_or_icon_declares_utility_and_no_icon()
     {
-        var data = InMemoryDeb.Tar(await InMemoryDeb.Pack(new FromDirectoryOptions().WithName("Sample App")), "data.tar");
+        var data = InMemoryDeb.Tar(await InMemoryDeb.Pack(new FromDirectoryOptions().WithName("Sample App")), "data.tar.gz");
 
         Encoding.UTF8.GetString(data.Single(entry => entry.Name == "usr/share/applications/com.sample-app.desktop").Data)
             .Should().Be(
@@ -58,7 +58,7 @@ public class DebDesktopEntryTests
             .WithSummary("First line\nSecond line with a back\\slash")
             .WithDescription("Long description");
 
-        var data = InMemoryDeb.Tar(await InMemoryDeb.Pack(options), "data.tar");
+        var data = InMemoryDeb.Tar(await InMemoryDeb.Pack(options), "data.tar.gz");
 
         Encoding.UTF8.GetString(data.Single(entry => entry.Name == "usr/share/applications/com.sample-app.desktop").Data)
             .Split('\n').Should().Contain("Comment=First line\\nSecond line with a back\\\\slash");
@@ -73,7 +73,7 @@ public class DebDesktopEntryTests
 
         var data = InMemoryDeb.Tar(
             await InMemoryDeb.Pack(options, executableName: "my app\"$`%f"),
-            "data.tar");
+            "data.tar.gz");
 
         var lines = Encoding.UTF8.GetString(data.Single(entry => entry.Name == "usr/share/applications/com.sample-app.desktop").Data)
             .Split('\n');
