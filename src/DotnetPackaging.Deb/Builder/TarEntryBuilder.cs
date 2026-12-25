@@ -10,13 +10,13 @@ internal static class TarEntryBuilder
 {
     private static readonly Encoding Utf8NoBom = new UTF8Encoding(false);
 
-    public static IEnumerable<TarEntry> From(IContainer container, PackageMetadata metadata, INamedByteSourceWithPath executable, ILogger logger)
+    public static IEnumerable<TarEntry> From(IContainer container, PackageMetadata metadata, INamedByteSourceWithPath executable, IReadOnlySet<string> executables, ILogger logger)
     {
         var appDir = $"/opt/{metadata.Package}";
         var executableRelativePath = executable.Path == DivinePath.Empty ? executable.Name : executable.FullPath().ToString();
         var execAbsolutePath = $"{appDir}/{executableRelativePath}".Replace("\\", "/", StringComparison.Ordinal);
         var tarEntriesFromImplicitFiles = ImplicitFileEntries(metadata, execAbsolutePath, logger);
-        var tarEntriesFromFiles = TarEntriesFromFiles(container, metadata, executable);
+        var tarEntriesFromFiles = TarEntriesFromFiles(container, metadata, executables);
         var allFiles = tarEntriesFromFiles.Concat(tarEntriesFromImplicitFiles).ToList();
         var directoryEntries = CreateDirectoryEntries(allFiles);
         return directoryEntries.Concat(allFiles);
@@ -63,14 +63,14 @@ internal static class TarEntryBuilder
             Misc.RegularFileProperties()));
     }
 
-    private static IEnumerable<TarEntry> TarEntriesFromFiles(IContainer container, PackageMetadata metadata, INamedByteSourceWithPath executable)
+    private static IEnumerable<TarEntry> TarEntriesFromFiles(IContainer container, PackageMetadata metadata, IReadOnlySet<string> executables)
     {
         var prefix = $"./opt/{metadata.Package}";
         return container.ResourcesWithPathsRecursive()
             .Select(resource => new FileTarEntry(
                 NormalizeTarPath($"{prefix}/{RelativePath(resource)}"),
                 resource,
-                GetFileProperties(resource, executable)));
+                GetFileProperties(resource, executables)));
     }
 
     private static string RelativePath(INamedByteSourceWithPath resource)
@@ -94,12 +94,9 @@ internal static class TarEntryBuilder
         return normalized;
     }
 
-    private static TarFileProperties GetFileProperties(INamedByteSourceWithPath file, INamedByteSourceWithPath executable)
+    private static TarFileProperties GetFileProperties(INamedByteSourceWithPath file, IReadOnlySet<string> executables)
     {
-        var isExecutable = string.Equals(file.Name, executable.Name, StringComparison.Ordinal)
-                           && file.Path.Value == executable.Path.Value;
-
-        return isExecutable ? Misc.ExecutableFileProperties() : Misc.RegularFileProperties();
+        return executables.Contains(file.FullPath().ToString()) ? Misc.ExecutableFileProperties() : Misc.RegularFileProperties();
     }
 
     private static IEnumerable<TarEntry> CreateDirectoryEntries(IEnumerable<TarEntry> allFiles)
@@ -107,8 +104,8 @@ internal static class TarEntryBuilder
         var directoryProperties = new TarDirectoryProperties
         {
             Mode = UnixPermissions.Parse("755"),
-            GroupId = 1000,
-            OwnerId = 1000,
+            GroupId = 0,
+            OwnerId = 0,
             GroupName = "root",
             OwnerUsername = "root",
             LastModification = DateTimeOffset.Now

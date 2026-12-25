@@ -11,6 +11,7 @@ internal static class ArchLayoutBuilder
         IContainer container,
         PackageMetadata metadata,
         INamedByteSourceWithPath executable,
+        IReadOnlySet<string> executables,
         ILogger logger)
     {
         var package = metadata.Package.ToLowerInvariant();
@@ -22,7 +23,7 @@ internal static class ArchLayoutBuilder
         var entries = container.ResourcesWithPathsRecursive()
             .Select(resource => new ArchEntry(
                 $"{appDir}/{Relative(resource)}".Replace('\\', '/'),
-                IsExecutable(resource, executable) ? 0b111_101_101 : 0b110_100_100,
+                executables.Contains(resource.FullPath().ToString()) ? 0b111_101_101 : 0b110_100_100,
                 resource))
             .ToList();
 
@@ -107,10 +108,6 @@ internal static class ArchLayoutBuilder
             lines.Add("install = .INSTALL");
         return string.Join('\n', lines) + '\n';
     }
-
-    private static bool IsExecutable(INamedByteSourceWithPath candidate, INamedByteSourceWithPath executable) =>
-        candidate.Name.Equals(executable.Name, StringComparison.Ordinal)
-        && candidate.Path.Value == executable.Path.Value;
 
     private static string Relative(INamedByteSourceWithPath resource) =>
         resource.Path == DivinePath.Empty ? resource.Name : resource.FullPath().ToString();

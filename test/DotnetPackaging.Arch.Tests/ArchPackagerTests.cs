@@ -34,6 +34,18 @@ public class ArchPackagerTests
     }
 
     [Fact]
+    public async Task Only_programs_can_be_executed()
+    {
+        var archive = await BuildArchive(script: "helper.sh");
+
+        ModeOf("opt/sample/sample").Should().Be(Convert.ToInt32("755", 8));
+        ModeOf("opt/sample/sub/helper.sh").Should().Be(Convert.ToInt32("755", 8));
+        ModeOf("opt/sample/sub/payload.bin").Should().Be(Convert.ToInt32("644", 8));
+
+        int ModeOf(string name) => archive.Single(entry => entry.Name == name).Mode;
+    }
+
+    [Fact]
     public async Task Mtree_escapes_special_utf8_path_bytes_and_hashes_empty_files()
     {
         var archive = await BuildArchive(dataName: "é #=data.txt");
@@ -268,7 +280,8 @@ public class ArchPackagerTests
     private static async Task<IReadOnlyList<ArchiveEntry>> BuildArchive(
         Action<FromDirectoryOptions>? configure = null,
         bool withIcon = false,
-        string dataName = "data.txt")
+        string dataName = "data.txt",
+        string? script = null)
     {
         var directory = Directory.CreateTempSubdirectory();
         try
@@ -277,6 +290,8 @@ public class ArchPackagerTests
             await File.WriteAllTextAsync(IOPath.Combine(directory.FullName, "sample"), "#!/bin/sh\n");
             await File.WriteAllBytesAsync(IOPath.Combine(nested.FullName, "payload.bin"), [0xff, 0x00, 0x80]);
             await File.WriteAllBytesAsync(IOPath.Combine(nested.FullName, dataName), []);
+            if (script is not null)
+                await File.WriteAllTextAsync(IOPath.Combine(nested.FullName, script), "#!/bin/sh\n");
             if (withIcon)
                 await File.WriteAllTextAsync(IOPath.Combine(directory.FullName, "icon.svg"), "<svg xmlns=\"http://www.w3.org/2000/svg\"/>");
 
