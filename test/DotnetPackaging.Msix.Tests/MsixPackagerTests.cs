@@ -69,7 +69,7 @@ public class MsixPackagerTests
         var directoryInfo = fs.DirectoryInfo.New($"TestFiles/MinimalNoMetadata/Contents");
         var dir = new DirectoryContainer(directoryInfo);
         var packager = new MsixPackager();
-        var result = await packager.Pack(dir, Maybe.From(new AppManifestMetadata()));
+        var result = await packager.Pack(dir, Maybe.From(new AppManifestMetadata { ProcessorArchitecture = "x64" }));
         Assert.True(result.IsSuccess);
 
         await using var fileStream = File.Open("TestFiles/MinimalNoMetadata/Actual.msix", FileMode.Create);

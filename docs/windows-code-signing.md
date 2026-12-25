@@ -155,17 +155,20 @@ rm -f ./signing-cert.pfx
 `msix` signs packages automatically by default:
 
 - **Development / sideloading:** if you omit `--pfx`, DotnetPackaging generates a temporary self-signed certificate matching `--publisher`. Pass `--pfx` and `--pfx-password` to use your own certificate.
-- **Microsoft Store:** you do not need to buy a code signing certificate. Pass `--for-store` with your Partner Center publisher identity, and Microsoft Store replaces the package signature when you publish:
+- **Microsoft Store:** you do not need to buy a code signing certificate. Pass `--for-store` with the identity and names of your app in Partner Center, and Microsoft Store replaces the package signature when you publish:
 
 ```bash
 dotnetpackager msix from-project \
   --project ./src/MyApp/MyApp.csproj \
   --arch x64 \
   --output ./artifacts/MyApp.msix \
-  --application-name "My App" \
+  --application-name "My reserved name" \
+  --appId YOUR.PACKAGE.NAME \
   --version 1.0.0.0 \
+  --icon ./icon.png \
   --for-store \
-  --publisher "CN=YOUR-PARTNER-CENTER-PUBLISHER-ID"
+  --publisher "CN=YOUR-PARTNER-CENTER-PUBLISHER-ID" \
+  --publisher-display-name "Your publisher name"
 ```
 
 ## A note on Windows SmartScreen

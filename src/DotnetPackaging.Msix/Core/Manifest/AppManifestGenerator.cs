@@ -8,11 +8,18 @@ namespace DotnetPackaging.Msix.Core.Manifest;
 /// </summary>
 public class AppManifestMetadata
 {
+    /// <summary>Publisher of the packages signed with a generated certificate, which are only for development.</summary>
+    public const string DevelopmentPublisher = "CN=DeveloperPackage";
+
     // Identity
     public string Name { get; set; } = "com.example.app";
     public string Publisher { get; set; } = "CN=Publisher";
+
+    /// <summary>Up to four numbers from 0 to 65535. The missing ones are 0.</summary>
     public string Version { get; set; } = "1.0.0.0";
-    public string ProcessorArchitecture { get; set; } = "x64";
+
+    /// <summary>x64, x86, arm64 or neutral. If omitted, the one that the executable was built for.</summary>
+    public string? ProcessorArchitecture { get; set; }
 
     // Properties
     public string DisplayName { get; set; } = "App Name";
@@ -24,7 +31,13 @@ public class AppManifestMetadata
 
     // Application
     public string AppId { get; set; } = "App";
-    public string Executable { get; set; } = "MyApp.exe";
+
+    /// <summary>
+    /// Path of the program to start, inside the package. If omitted, the one the project builds or, without
+    /// a project, the only one in the root of the package.
+    /// </summary>
+    public string? Executable { get; set; }
+
     public string AppDisplayName { get; set; } = "Application Display Name";
     public string AppDescription { get; set; } = "Application Description";
     public string Square150x150Logo { get; set; } = @"Assets\Square150x150Logo.png";
@@ -45,6 +58,15 @@ public class AppManifestMetadata
 
     // Languages
     public IList<string> Languages { get; set; } = new List<string> { "en-US" };
+
+    internal AppManifestMetadata With(string executable, string architecture, PackageVersion version)
+    {
+        var copy = (AppManifestMetadata)MemberwiseClone();
+        copy.Executable = executable;
+        copy.ProcessorArchitecture = architecture;
+        copy.Version = version.ToString();
+        return copy;
+    }
 }
 
 internal class AppManifestGenerator
@@ -77,7 +99,7 @@ internal class AppManifestGenerator
                     new XAttribute("Name", metadata.Name),
                     new XAttribute("Publisher", metadata.Publisher),
                     new XAttribute("Version", metadata.Version),
-                    new XAttribute("ProcessorArchitecture", metadata.ProcessorArchitecture)),
+                    new XAttribute("ProcessorArchitecture", metadata.ProcessorArchitecture!)),
 
                 new XElement(mp + "PhoneIdentity",
                     new XAttribute("PhoneProductId", metadata.PhoneIdentity),
@@ -101,7 +123,7 @@ internal class AppManifestGenerator
                 new XElement(ns + "Applications",
                     new XElement(ns + "Application",
                         new XAttribute("Id", metadata.AppId),
-                        new XAttribute("Executable", metadata.Executable),
+                        new XAttribute("Executable", metadata.Executable!),
                         new XAttribute("EntryPoint", "Windows.FullTrustApplication"),
                         new XElement(uap + "VisualElements",
                             new XAttribute("DisplayName", metadata.AppDisplayName),

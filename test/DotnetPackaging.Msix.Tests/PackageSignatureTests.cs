@@ -110,7 +110,7 @@ public class PackageSignatureTests
         [new Resource("App.exe", ByteSource.FromBytes(new byte[200_000])), new Resource("data.bin", ByteSource.FromString("data"))],
         []);
 
-    private static AppManifestMetadata Metadata() => new() { Publisher = Publisher, Executable = "App.exe" };
+    private static AppManifestMetadata Metadata() => new() { Publisher = Publisher, Executable = "App.exe", ProcessorArchitecture = "x64" };
 
     private static async Task<byte[]> Pack(IContainer files, SigningOptions signing)
     {
