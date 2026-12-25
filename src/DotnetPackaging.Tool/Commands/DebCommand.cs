@@ -4,8 +4,6 @@ using DotnetPackaging;
 using DotnetPackaging.Deb;
 using Serilog;
 using Zafiro.DivineBytes;
-using Zafiro.DivineBytes.System.IO;
-using System.IO.Abstractions;
 
 namespace DotnetPackaging.Tool.Commands;
 
@@ -38,8 +36,7 @@ public static class DebCommand
     private static Task CreateDeb(DirectoryInfo inputDir, FileInfo outputFile, Options options, ILogger logger)
     {
         logger.Debug("Packaging Debian artifact from {Directory}", inputDir.FullName);
-        var fs = new FileSystem();
-        var container = new DirectoryContainer(new DirectoryInfoWrapper(fs, inputDir)).AsRoot();
+        var container = new FileSystemContainer(inputDir).AsRoot();
 
         var metadata = new FromDirectoryOptions();
         metadata.From(options);

@@ -56,6 +56,6 @@ public sealed class DisposableDirectoryContainer : IDisposableContainer
             throw new DirectoryNotFoundException($"Publish directory '{OutputPath}' does not exist");
         }
 
-        return new DirectoryContainer(directoryInfo).AsRoot();
+        return new FileSystemContainer(directoryInfo).AsRoot();
     }
 }
