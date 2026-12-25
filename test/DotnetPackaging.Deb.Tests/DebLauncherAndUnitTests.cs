@@ -13,7 +13,7 @@ public class DebLauncherAndUnitTests
             .WithVersion("1.0.0")
             .WithExecutableName("sincronización");
 
-        var data = InMemoryDeb.Tar(await InMemoryDeb.Pack(options, executableName: "sincronización"), "data.tar");
+        var data = InMemoryDeb.Tar(await InMemoryDeb.Pack(options, executableName: "sincronización"), "data.tar.gz");
 
         data.Single(entry => entry.Name == "usr/bin/sincronizacion").Data
             .Should().Equal(Encoding.UTF8.GetBytes(
@@ -32,7 +32,7 @@ public class DebLauncherAndUnitTests
             .WithExecutableName("sincronización")
             .WithService();
 
-        var data = InMemoryDeb.Tar(await InMemoryDeb.Pack(options, executableName: "sincronización"), "data.tar");
+        var data = InMemoryDeb.Tar(await InMemoryDeb.Pack(options, executableName: "sincronización"), "data.tar.gz");
 
         data.Single(entry => entry.Name == "lib/systemd/system/sincronizacion.service").Data
             .Should().Equal(Encoding.UTF8.GetBytes(
