@@ -1,6 +1,4 @@
 using CSharpFunctionalExtensions;
-using SixLabors.ImageSharp;
-using SixLabors.ImageSharp.Formats.Png;
 using Zafiro.DivineBytes;
 
 namespace DotnetPackaging;
@@ -15,33 +13,24 @@ public class Icon : IIcon
         Size = size;
     }
 
-    public static Task<Result<IIcon>> FromImage(Image image)
-    {
-        return Result.Try(async () =>
-        {
-            await using var memoryStream = new MemoryStream();
-            var icon = image.Iconize();
-            await icon.SaveAsync(memoryStream, PngFormat.Instance);
-            var bytes = memoryStream.ToArray();
-            return (IIcon)new Icon(ByteSource.FromBytes(bytes), icon.Width);
-        });
-    }
-
     public IAsyncEnumerable<ReadOnlyMemory<byte>> Chunks => source.Chunks;
     public Maybe<long> Length => source.Length;
 
     public int Size { get; }
 
+    /// <summary>
+    /// Creates a square PNG icon, whose size is a power of two, from a PNG, JPEG, BMP, GIF, TGA or PSD image.
+    /// </summary>
     public static Task<Result<IIcon>> FromByteSource(IByteSource data)
     {
         return data.ReadAll()
-            .Bind(bytes => Result.Try(() => Image.Load(bytes), ex => ex is UnknownImageFormatException ? "Unsupported or invalid image format" : ex.Message))
-            .Bind(async image =>
-            {
-                using (image)
-                {
-                    return await FromImage(image);
-                }
-            });
+            .Bind(RasterImage.Decode)
+            .Map(FromImage);
+    }
+
+    private static IIcon FromImage(RasterImage image)
+    {
+        var size = MathMixin.NextPowerOfTwo(Math.Max(image.Width, image.Height));
+        return new Icon(ByteSource.FromBytes(image.FitTo(size, size).ToPng()), size);
     }
 }

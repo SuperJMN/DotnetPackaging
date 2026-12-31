@@ -1,10 +1,9 @@
 using System.IO.Compression;
 using System.Xml.Linq;
 using CSharpFunctionalExtensions;
+using DotnetPackaging;
 using DotnetPackaging.Msix;
 using DotnetPackaging.Msix.Core.Manifest;
-using SixLabors.ImageSharp;
-using SixLabors.ImageSharp.PixelFormats;
 using Xunit;
 using Xunit.Abstractions;
 using Serilog;
@@ -40,10 +39,7 @@ public class StoreReadyE2eTests
     public async Task Full_Store_ready_package_passes_all_validations()
     {
         // Arrange: create a 256x256 test icon
-        using var icon = new Image<Rgba32>(256, 256, new Rgba32(66, 133, 244));
-        using var iconMs = new MemoryStream();
-        icon.SaveAsPng(iconMs);
-        var iconBytes = iconMs.ToArray();
+        var iconBytes = RasterImage.Solid(256, 256, 66, 133, 244).ToPng();
 
         var metadata = new AppManifestMetadata
         {
@@ -284,7 +280,7 @@ public class StoreReadyE2eTests
     private static async Task ValidateAssetDimensions(ZipArchive zip, string entryName, int expectedWidth, int expectedHeight)
     {
         var bytes = await ReadEntryBytes(zip, entryName);
-        using var img = Image.Load(bytes);
+        var img = RasterImage.Decode(bytes).Value;
         Assert.Equal(expectedWidth, img.Width);
         Assert.Equal(expectedHeight, img.Height);
     }

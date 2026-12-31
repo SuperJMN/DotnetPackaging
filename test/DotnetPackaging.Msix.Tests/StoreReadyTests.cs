@@ -2,12 +2,11 @@ using System.IO.Compression;
 using System.Security.Cryptography.X509Certificates;
 using System.Xml.Linq;
 using CSharpFunctionalExtensions;
+using DotnetPackaging;
 using DotnetPackaging.Msix;
 using DotnetPackaging.Msix.Core.Assets;
 using DotnetPackaging.Msix.Core.Manifest;
 using DotnetPackaging.Signing;
-using SixLabors.ImageSharp;
-using SixLabors.ImageSharp.PixelFormats;
 using Xunit;
 using Xunit.Abstractions;
 using Serilog;
@@ -89,10 +88,7 @@ public class StoreReadyTests
     [Fact]
     public void Asset_generator_produces_all_required_sizes()
     {
-        using var icon = new Image<Rgba32>(256, 256);
-        using var ms = new MemoryStream();
-        icon.SaveAsPng(ms);
-        var iconBytes = ms.ToArray();
+        var iconBytes = RasterImage.Solid(256, 256, 66, 133, 244).ToPng();
 
         var result = MsixAssetGenerator.Generate(iconBytes);
         Assert.True(result.IsSuccess);
@@ -177,10 +173,7 @@ public class StoreReadyTests
         var dirInfo = fs.DirectoryInfo.New("TestFiles/MinimalNoMetadata/Contents");
         var container = new DirectoryContainer(dirInfo);
 
-        using var icon = new Image<Rgba32>(256, 256);
-        using var iconMs = new MemoryStream();
-        icon.SaveAsPng(iconMs);
-        var iconBytes = iconMs.ToArray();
+        var iconBytes = RasterImage.Solid(256, 256, 66, 133, 244).ToPng();
 
         var metadata = new AppManifestMetadata
         {
@@ -215,7 +208,7 @@ public class StoreReadyTests
     private static void AssertAssetSize(IReadOnlyDictionary<string, byte[]> assets, string path, int expectedWidth, int expectedHeight)
     {
         Assert.True(assets.ContainsKey(path), $"Missing asset: {path}");
-        using var img = Image.Load(assets[path]);
+        var img = RasterImage.Decode(assets[path]).Value;
         Assert.Equal(expectedWidth, img.Width);
         Assert.Equal(expectedHeight, img.Height);
     }

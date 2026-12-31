@@ -4,10 +4,9 @@ using System.Security.Cryptography.Pkcs;
 using System.Text;
 using System.Xml.Linq;
 using CSharpFunctionalExtensions;
+using DotnetPackaging;
 using DotnetPackaging.Msix;
 using DotnetPackaging.Msix.Core.Manifest;
-using SixLabors.ImageSharp;
-using SixLabors.ImageSharp.PixelFormats;
 using Xunit;
 using Zafiro.DivineBytes;
 using File = System.IO.File;
@@ -255,13 +254,7 @@ public class ManifestTests
         return new Resource(name, ByteSource.FromBytes(content));
     }
 
-    private static byte[] Icon()
-    {
-        using var image = new Image<Rgba32>(256, 256);
-        using var stream = new MemoryStream();
-        image.SaveAsPng(stream);
-        return stream.ToArray();
-    }
+    private static byte[] Icon() => RasterImage.Solid(256, 256, 66, 133, 244).ToPng();
 
     private static string OwnManifest(string publisher, string executable = "Real.exe") => $"""
         <Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10">

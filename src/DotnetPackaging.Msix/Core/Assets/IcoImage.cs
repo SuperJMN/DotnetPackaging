@@ -1,11 +1,10 @@
 using System.Buffers.Binary;
-using SixLabors.ImageSharp;
-using SixLabors.ImageSharp.PixelFormats;
+using CSharpFunctionalExtensions;
 
 namespace DotnetPackaging.Msix.Core.Assets;
 
 /// <summary>
-/// Reads the largest image of a Windows icon (.ico), which ImageSharp cannot decode by itself.
+/// Reads the largest image of a Windows icon (.ico), which <see cref="RasterImage"/> cannot decode by itself.
 /// </summary>
 internal static class IcoImage
 {
@@ -17,7 +16,7 @@ internal static class IcoImage
 
     public static bool IsIco(ReadOnlySpan<byte> data) => data.Length > DirectorySize && data.StartsWith(IcoMagic);
 
-    public static Image<Rgba32> Load(byte[] ico)
+    public static Result<RasterImage> Load(byte[] ico)
     {
         var count = BinaryPrimitives.ReadUInt16LittleEndian(ico.AsSpan(4));
         var largest = Enumerable.Range(0, count)
@@ -34,11 +33,11 @@ internal static class IcoImage
             .First();
 
         var content = ico.AsSpan(largest.Offset, largest.Size);
-        return content.StartsWith(PngMagic) ? Image.Load<Rgba32>(content) : LoadBitmap(content);
+        return content.StartsWith(PngMagic) ? RasterImage.Decode(content.ToArray()) : LoadBitmap(content);
     }
 
     // The image is a BMP without file header, whose height counts the pixels and then a 1 bit transparency mask
-    private static Image<Rgba32> LoadBitmap(ReadOnlySpan<byte> dib)
+    private static Result<RasterImage> LoadBitmap(ReadOnlySpan<byte> dib)
     {
         var headerSize = BinaryPrimitives.ReadInt32LittleEndian(dib);
         var width = BinaryPrimitives.ReadInt32LittleEndian(dib[4..]);
@@ -57,17 +56,13 @@ internal static class IcoImage
         dib[..maskOffset].CopyTo(bmp.AsSpan(BitmapFileHeaderSize));
         BinaryPrimitives.WriteInt32LittleEndian(bmp.AsSpan(BitmapFileHeaderSize + 8), height);
 
-        var image = Image.Load<Rgba32>(bmp);
-        if (bitsPerPixel < 32)
-        {
-            ApplyMask(image, dib[maskOffset..].ToArray());
-        }
-
-        return image;
+        var mask = dib[maskOffset..].ToArray();
+        return RasterImage.Decode(bmp).Map(image => bitsPerPixel < 32 ? WithMask(image, mask) : image);
     }
 
-    private static void ApplyMask(Image<Rgba32> image, byte[] mask)
+    private static RasterImage WithMask(RasterImage image, byte[] mask)
     {
+        var pixels = image.Pixels.ToArray();
         var stride = Stride(image.Width, 1);
         for (var y = 0; y < image.Height; y++)
         {
@@ -76,10 +71,12 @@ internal static class IcoImage
             {
                 if ((mask[row + x / 8] & (0x80 >> (x % 8))) != 0)
                 {
-                    image[x, y] = new Rgba32(0, 0, 0, 0);
+                    pixels.AsSpan((y * image.Width + x) * RasterImage.BytesPerPixel, RasterImage.BytesPerPixel).Clear();
                 }
             }
         }
+
+        return image with { Pixels = pixels };
     }
 
     // Rows are padded to 4 bytes
