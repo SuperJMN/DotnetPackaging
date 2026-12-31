@@ -37,12 +37,12 @@ internal static class InMemoryDeb
 
     public static IReadOnlyList<TarEntryInfo> Tar(IReadOnlyList<ArEntry> deb, string member)
     {
-        return TarArchiveReader.ReadEntries(deb.Single(entry => entry.Name == member).Data);
+        return TarArchiveReader.ReadCompressedEntries(deb.Single(entry => entry.Name == member).Data);
     }
 
     public static async Task<IDictionary<string, string>> ControlFields(FromDirectoryOptions options)
     {
-        var controlTar = Tar(await Pack(options), "control.tar");
+        var controlTar = Tar(await Pack(options), "control.tar.gz");
         var control = Encoding.UTF8.GetString(controlTar.Single(entry => entry.Name == "control").Data);
 
         return control

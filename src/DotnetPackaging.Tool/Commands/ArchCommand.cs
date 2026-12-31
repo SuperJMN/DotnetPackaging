@@ -1,11 +1,9 @@
 using System.CommandLine;
-using System.IO.Abstractions;
 using CSharpFunctionalExtensions;
 using DotnetPackaging;
 using DotnetPackaging.Arch;
 using Serilog;
 using Zafiro.DivineBytes;
-using Zafiro.DivineBytes.System.IO;
 
 namespace DotnetPackaging.Tool.Commands;
 
@@ -37,8 +35,7 @@ public static class ArchCommand
         Options options,
         ILogger logger)
     {
-        var fs = new FileSystem();
-        var container = new DirectoryContainer(new DirectoryInfoWrapper(fs, inputDir)).AsRoot();
+        var container = new FileSystemContainer(inputDir).AsRoot();
         var metadata = new FromDirectoryOptions();
         metadata.From(options);
         return new ArchPackager().Pack(container, metadata, logger)

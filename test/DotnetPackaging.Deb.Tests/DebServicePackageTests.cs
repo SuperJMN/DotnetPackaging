@@ -21,14 +21,14 @@ public class DebServicePackageTests
     public void Ar_archive_contains_required_members()
     {
         fixture.ArEntries.Should().HaveCount(3);
-        fixture.ArEntries.Select(e => e.Name).Should().ContainInOrder("debian-binary", "control.tar", "data.tar");
+        fixture.ArEntries.Select(e => e.Name).Should().ContainInOrder("debian-binary", "control.tar.gz", "data.tar.gz");
     }
 
     [Fact]
     public void Control_tar_contains_maintainer_scripts()
     {
-        var controlEntry = fixture.GetEntry("control.tar");
-        var controlTar = TarArchiveReader.ReadEntries(controlEntry.Data);
+        var controlEntry = fixture.GetEntry("control.tar.gz");
+        var controlTar = TarArchiveReader.ReadCompressedEntries(controlEntry.Data);
         var names = controlTar.Select(e => e.Name).ToList();
 
         names.Should().Contain("control");
@@ -40,8 +40,8 @@ public class DebServicePackageTests
     [Fact]
     public void Postinst_enables_and_starts_service()
     {
-        var controlEntry = fixture.GetEntry("control.tar");
-        var controlTar = TarArchiveReader.ReadEntries(controlEntry.Data);
+        var controlEntry = fixture.GetEntry("control.tar.gz");
+        var controlTar = TarArchiveReader.ReadCompressedEntries(controlEntry.Data);
         var postinst = controlTar.Single(e => e.Name == "postinst");
         var text = Encoding.ASCII.GetString(postinst.Data);
 
@@ -54,8 +54,8 @@ public class DebServicePackageTests
     [Fact]
     public void Prerm_stops_and_disables_service()
     {
-        var controlEntry = fixture.GetEntry("control.tar");
-        var controlTar = TarArchiveReader.ReadEntries(controlEntry.Data);
+        var controlEntry = fixture.GetEntry("control.tar.gz");
+        var controlTar = TarArchiveReader.ReadCompressedEntries(controlEntry.Data);
         var prerm = controlTar.Single(e => e.Name == "prerm");
         var text = Encoding.ASCII.GetString(prerm.Data);
 
@@ -66,8 +66,8 @@ public class DebServicePackageTests
     [Fact]
     public void Postrm_reloads_daemon_on_purge()
     {
-        var controlEntry = fixture.GetEntry("control.tar");
-        var controlTar = TarArchiveReader.ReadEntries(controlEntry.Data);
+        var controlEntry = fixture.GetEntry("control.tar.gz");
+        var controlTar = TarArchiveReader.ReadCompressedEntries(controlEntry.Data);
         var postrm = controlTar.Single(e => e.Name == "postrm");
         var text = Encoding.ASCII.GetString(postrm.Data);
 
@@ -78,8 +78,8 @@ public class DebServicePackageTests
     [Fact]
     public void Data_tar_contains_systemd_unit_file()
     {
-        var dataEntry = fixture.GetEntry("data.tar");
-        var dataTar = TarArchiveReader.ReadEntries(dataEntry.Data);
+        var dataEntry = fixture.GetEntry("data.tar.gz");
+        var dataTar = TarArchiveReader.ReadCompressedEntries(dataEntry.Data);
 
         dataTar.Select(e => e.Name).Should().Contain("lib/systemd/system/my-service.service");
     }
@@ -87,8 +87,8 @@ public class DebServicePackageTests
     [Fact]
     public void Systemd_unit_file_has_correct_content()
     {
-        var dataEntry = fixture.GetEntry("data.tar");
-        var dataTar = TarArchiveReader.ReadEntries(dataEntry.Data);
+        var dataEntry = fixture.GetEntry("data.tar.gz");
+        var dataTar = TarArchiveReader.ReadCompressedEntries(dataEntry.Data);
         var unitFile = dataTar.Single(e => e.Name == "lib/systemd/system/my-service.service");
         var text = Encoding.ASCII.GetString(unitFile.Data);
 
@@ -109,8 +109,8 @@ public class DebServicePackageTests
     [Fact]
     public void Data_tar_does_not_contain_desktop_file()
     {
-        var dataEntry = fixture.GetEntry("data.tar");
-        var dataTar = TarArchiveReader.ReadEntries(dataEntry.Data);
+        var dataEntry = fixture.GetEntry("data.tar.gz");
+        var dataTar = TarArchiveReader.ReadCompressedEntries(dataEntry.Data);
 
         dataTar.Select(e => e.Name).Should().NotContain(n => n.Contains(".desktop"));
     }
@@ -118,8 +118,8 @@ public class DebServicePackageTests
     [Fact]
     public void Data_tar_still_contains_usr_bin_wrapper()
     {
-        var dataEntry = fixture.GetEntry("data.tar");
-        var dataTar = TarArchiveReader.ReadEntries(dataEntry.Data);
+        var dataEntry = fixture.GetEntry("data.tar.gz");
+        var dataTar = TarArchiveReader.ReadCompressedEntries(dataEntry.Data);
 
         dataTar.Select(e => e.Name).Should().Contain("usr/bin/my-service");
 
@@ -132,8 +132,8 @@ public class DebServicePackageTests
     [Fact]
     public void Data_tar_contains_application_files()
     {
-        var dataEntry = fixture.GetEntry("data.tar");
-        var dataTar = TarArchiveReader.ReadEntries(dataEntry.Data);
+        var dataEntry = fixture.GetEntry("data.tar.gz");
+        var dataTar = TarArchiveReader.ReadCompressedEntries(dataEntry.Data);
 
         dataTar.Select(e => e.Name).Should().Contain("opt/my-service/my-service");
         dataTar.Select(e => e.Name).Should().Contain("opt/my-service/appsettings.json");
@@ -142,8 +142,8 @@ public class DebServicePackageTests
     [Fact]
     public void Maintainer_scripts_are_executable()
     {
-        var controlEntry = fixture.GetEntry("control.tar");
-        var controlTar = TarArchiveReader.ReadEntries(controlEntry.Data);
+        var controlEntry = fixture.GetEntry("control.tar.gz");
+        var controlTar = TarArchiveReader.ReadCompressedEntries(controlEntry.Data);
 
         foreach (var scriptName in new[] { "postinst", "prerm", "postrm" })
         {

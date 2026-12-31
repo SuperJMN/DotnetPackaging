@@ -3,9 +3,7 @@ using CSharpFunctionalExtensions;
 using DotnetPackaging;
 using DotnetPackaging.Rpm;
 using Serilog;
-using System.IO.Abstractions;
 using Zafiro.DivineBytes;
-using Zafiro.DivineBytes.System.IO;
 
 namespace DotnetPackaging.Tool.Commands;
 public static class RpmCommand
@@ -36,8 +34,7 @@ public static class RpmCommand
     private static Task CreateRpm(DirectoryInfo inputDir, FileInfo outputFile, Options options, ILogger logger)
     {
         logger.Debug("Packaging RPM artifact from {Directory}", inputDir.FullName);
-        var fs = new FileSystem();
-        var container = new DirectoryContainer(new DirectoryInfoWrapper(fs, inputDir)).AsRoot();
+        var container = new FileSystemContainer(inputDir).AsRoot();
 
         var metadata = new FromDirectoryOptions();
         metadata.From(options);

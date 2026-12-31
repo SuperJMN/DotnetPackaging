@@ -1,10 +1,23 @@
+using System.IO.Compression;
+
 namespace DotnetPackaging.Deb.Tests;
 
 internal static class TarArchiveReader
 {
+    public static IReadOnlyList<TarEntryInfo> ReadCompressedEntries(byte[] tarGzBytes)
+    {
+        using var stream = new GZipStream(new MemoryStream(tarGzBytes), CompressionMode.Decompress);
+        return ReadEntries(stream);
+    }
+
     public static IReadOnlyList<TarEntryInfo> ReadEntries(byte[] tarBytes)
     {
         using var stream = new MemoryStream(tarBytes);
+        return ReadEntries(stream);
+    }
+
+    private static IReadOnlyList<TarEntryInfo> ReadEntries(Stream stream)
+    {
         using var reader = new TarReader(stream);
         var entries = new List<TarEntryInfo>();
 

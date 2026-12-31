@@ -37,8 +37,15 @@ internal class FromContainer
 
         var architecture = architectureResult.Value;
         logger.Information("Architecture resolved to {Arch}", architecture);
+
+        var executables = await ExecutableFiles.Find(root, executable.FullPath().ToString());
+        if (executables.IsFailure)
+        {
+            return Result.Failure<Archives.Deb.DebFile>(executables.Error);
+        }
+
         var metadata = await BuildUtils.CreateMetadata(setup, root, architecture, executable, setup.IsTerminal.GetValueOrDefault(false), containerName, logger);
-        var entries = TarEntryBuilder.From(root, metadata, executable, logger).ToArray();
+        var entries = TarEntryBuilder.From(root, metadata, executable, executables.Value, logger).ToArray();
 
         return Result.Success(new Archives.Deb.DebFile(metadata, entries));
     }

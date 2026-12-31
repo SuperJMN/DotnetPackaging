@@ -208,14 +208,12 @@ var result = await new DebPackager().PackProject(
 Or package an already-published directory:
 
 ```csharp
-using System.IO.Abstractions;
 using CSharpFunctionalExtensions;
 using DotnetPackaging;
 using DotnetPackaging.Deb;
 using Zafiro.DivineBytes;
-using Zafiro.DivineBytes.System.IO;
 
-var publishDir = new DirectoryContainer(new FileSystem().DirectoryInfo.New("./publish/MyApp"));
+var publishDir = new FileSystemContainer(new DirectoryInfo("./publish/MyApp"));
 var options = new FromDirectoryOptions()
     .WithName("My App")
     .WithPackage("myapp")

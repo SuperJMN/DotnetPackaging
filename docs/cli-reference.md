@@ -139,6 +139,11 @@ Without `--package` or `WithPackage`, DotnetPackaging derives a conventional nam
 - Because `PackageMetadata.ComponentId` falls back to `com.<package>` when no `--appId` / `ApplicationId` is given, the fallback AppStream ID and desktop entry filename (`<id>.desktop`) change too. Apps that set `--appId` or `ApplicationId` keep theirs.
 - Windows (`exe`) and macOS (`dmg`) derive their identifiers separately and are not affected.
 
+## Files and permissions (Linux formats and `dmg`)
+
+- Programs (native executables and scripts that start with `#!`) get execution permission, and the other files do not. Their content decides, not the permissions they have on disk, so the result is the same when packaging from Windows. A `.app` bundle that already exists in the `dmg` input keeps its permissions.
+- A symbolic link to a file is packaged as a copy of the file it points to.
+
 ## Desktop entry and AppStream metadata (Linux formats)
 
 `appimage`, `deb`, `rpm` and `arch` name the desktop entry after the application ID, and `appimage`, `rpm` and `arch` also ship the same AppStream metainfo:
@@ -251,6 +256,8 @@ Subcommands:
 - `dotnetpackager rpm from-project` / `dotnetpackager rpm from-directory`
 
 Both are 100% managed .NET implementations (no `dpkg-deb` or `rpmbuild` required). Applications are installed under `/opt/<package>` with launcher wrappers and `.desktop` entries (or systemd unit files when `--service` is enabled). RPM packages intentionally do not own system directories such as `/usr` or `/usr/bin` to avoid filesystem conflicts on Fedora/RHEL/openSUSE.
+
+The contents of `deb` packages are compressed with gzip. Their control file includes `Installed-Size`, and also `Homepage`, `Recommends`, `Vcs-Git` and `Vcs-Browser` when supplied.
 
 Both formats convert SemVer prereleases in `--version` to use `~` so that dpkg and RPM sort each prerelease before its stable release. Hyphens inside the prerelease become dots, and build metadata is dropped. For example, `1.0.0-rc.1+build.5` becomes `1.0.0~rc.1`, `1.0.0-x-y.z` becomes `1.0.0~x.y.z`, and `1.0.0+build.5` becomes `1.0.0`. RPM keeps `Release` set to `1`.
 

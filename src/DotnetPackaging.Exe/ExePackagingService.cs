@@ -237,7 +237,7 @@ internal sealed class ExePackagingService
                 throw new DirectoryNotFoundException($"Publish directory not found: {publishDirectory.FullName}");
             }
 
-            return new DirectoryContainer(new DirectoryInfoWrapper(new FileSystem(), publishDirectory)).AsRoot();
+            return new FileSystemContainer(publishDirectory).AsRoot();
         }, ex => ex.Message);
     }
 

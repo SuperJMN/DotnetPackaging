@@ -5,7 +5,6 @@ using DotnetPackaging.AppImage;
 using DotnetPackaging.AppImage.Core;
 using DotnetPackaging;
 using Serilog;
-using Zafiro.DivineBytes.System.IO;
 using Zafiro.DivineBytes;
 
 namespace DotnetPackaging.Tool.Commands;
@@ -40,7 +39,7 @@ public static class AppImageCommand
     {
         logger.Debug("Packaging AppImage from {Directory}", inputDir.FullName);
         var dirInfo = FileSystem.DirectoryInfo.New(inputDir.FullName);
-        var container = new DirectoryContainer(dirInfo);
+        var container = new FileSystemContainer(dirInfo);
         var root = container.AsRoot();
 
         var metadata = new AppImagePackagerMetadata();
@@ -102,7 +101,7 @@ public static class AppImageCommand
     {
         logger.Debug("Building AppDir from {Directory}", inputDir.FullName);
         var dirInfo = FileSystem.DirectoryInfo.New(inputDir.FullName);
-        var container = new DirectoryContainer(dirInfo);
+        var container = new FileSystemContainer(dirInfo);
         var root = container.AsRoot();
 
         var setup = new FromDirectoryOptions();
@@ -131,7 +130,7 @@ public static class AppImageCommand
     {
         logger.Debug("Packaging AppImage from AppDir {Directory}", appDir.FullName);
         var dirInfo = FileSystem.DirectoryInfo.New(appDir.FullName);
-        var container = new DirectoryContainer(dirInfo);
+        var container = new FileSystemContainer(dirInfo);
         var root = container.AsRoot();
 
         var options = new AppImageOptions { UpdateInformation = updateInformation };

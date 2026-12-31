@@ -13,7 +13,7 @@ var outputDmg = Path.Combine(startDir, "Output.dmg");
 var testFile = Path.Combine(sourceDir, "test.txt");
 File.WriteAllText(testFile, "Hello World from DMG Reproduction");
 
-var container = new DirectoryContainer(new System.IO.Abstractions.FileSystem().DirectoryInfo.New(sourceDir)).AsRoot();
+var container = new FileSystemContainer(new System.IO.Abstractions.FileSystem().DirectoryInfo.New(sourceDir)).AsRoot();
 var metadata = new DmgPackagerMetadata
 {
     VolumeName = Maybe.From("TestImage"),

@@ -211,6 +211,41 @@ public class DmgPackagerTests
     }
 
     [Fact]
+    public async Task Generated_app_bundle_marks_other_programs_as_executable()
+    {
+        using var tempRoot = new TempDir();
+        var publish = Path.Combine(tempRoot.Path, "publish");
+        var tools = Path.Combine(publish, "tools");
+        Directory.CreateDirectory(tools);
+
+        await File.WriteAllTextAsync(Path.Combine(publish, "TestApp"), "exe");
+        await File.WriteAllBytesAsync(Path.Combine(publish, "createdump"), MachO(fileType: 2));
+        await File.WriteAllBytesAsync(Path.Combine(publish, "libnative.dylib"), MachO(fileType: 6));
+        await File.WriteAllTextAsync(Path.Combine(tools, "run.sh"), "#!/bin/sh\n");
+        await File.WriteAllTextAsync(Path.Combine(tools, "notes.txt"), "notes");
+
+        var metadata = new DmgPackagerMetadata
+        {
+            VolumeName = Maybe.From("Test App"),
+            ExecutableName = Maybe.From("TestApp"),
+            IncludeDefaultLayout = Maybe.From(false),
+            AddApplicationsSymlink = Maybe.From(false)
+        };
+
+        var output = Path.Combine(tempRoot.Path, "TestApp.dmg");
+        var write = await new DmgPackager().PackDirectory(publish, metadata).Bind(dmg => dmg.WriteTo(output));
+        write.IsSuccess.Should().BeTrue(write.IsFailure ? write.Error : string.Empty);
+
+        var modes = ReadCatalogFileModes(await ExtractVolumeBytes(output));
+        modes["createdump"].Should().Be(0x81ED);
+        modes["run.sh"].Should().Be(0x81ED);
+        modes["libnative.dylib"].Should().Be(0x81A4);
+        modes["notes.txt"].Should().Be(0x81A4);
+    }
+
+    private static byte[] MachO(byte fileType) => [0xCF, 0xFA, 0xED, 0xFE, 7, 0, 0, 1, 3, 0, 0, 0, fileType, 0, 0, 0];
+
+    [Fact]
     public async Task From_published_project_should_map_project_company_to_generated_info_plist()
     {
         using var tempRoot = new TempDir();

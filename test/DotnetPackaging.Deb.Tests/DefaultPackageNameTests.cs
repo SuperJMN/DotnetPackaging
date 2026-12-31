@@ -32,7 +32,7 @@ public class DefaultPackageNameTests
         var options = BindLinuxMetadata("--application-name", "計算機", "--package", "LegacyApp.Tools");
 
         options.Package.Value.Should().Be("LegacyApp.Tools");
-        var data = InMemoryDeb.Tar(await InMemoryDeb.Pack(options), "data.tar");
+        var data = InMemoryDeb.Tar(await InMemoryDeb.Pack(options), "data.tar.gz");
         var desktop = data.Single(entry => entry.Name == "usr/share/applications/com.legacyapp.tools.desktop");
         Encoding.UTF8.GetString(desktop.Data).Split('\n').Should().Contain("Name=計算機");
     }
@@ -179,7 +179,7 @@ public class DefaultPackageNameTests
     public async Task Derived_package_name_propagates_to_paths_and_default_desktop_entry_name()
     {
         var deb = await InMemoryDeb.Pack(new FromDirectoryOptions().WithName("Angor.Avalonia"));
-        var data = InMemoryDeb.Tar(deb, "data.tar");
+        var data = InMemoryDeb.Tar(deb, "data.tar.gz");
         var names = data.Select(entry => entry.Name).ToList();
 
         names.Should().Contain("opt/angor-avalonia/sample-app");
@@ -193,7 +193,7 @@ public class DefaultPackageNameTests
         ILogger? logger = null)
     {
         var deb = await InMemoryDeb.Pack(options, executableName: executableName, logger: logger);
-        var controlTar = InMemoryDeb.Tar(deb, "control.tar");
+        var controlTar = InMemoryDeb.Tar(deb, "control.tar.gz");
         var control = Encoding.UTF8.GetString(controlTar.Single(entry => entry.Name == "control").Data);
 
         return control

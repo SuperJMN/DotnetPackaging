@@ -133,14 +133,12 @@ var appImageResult = await new AppImagePackager().PackPublishedProject(published
 If you already have a published directory (or an in-memory `IContainer`), call `Pack` directly and write the returned `IByteSource`:
 
 ```csharp
-using System.IO.Abstractions;
 using CSharpFunctionalExtensions;
 using DotnetPackaging;
 using DotnetPackaging.Deb;
 using Zafiro.DivineBytes;
-using Zafiro.DivineBytes.System.IO;
 
-var publishDir = new DirectoryContainer(new FileSystem().DirectoryInfo.New("./publish/MyApp"));
+var publishDir = new FileSystemContainer(new DirectoryInfo("./publish/MyApp"));
 var options = new FromDirectoryOptions()
     .WithName("My App")
     .WithPackage("myapp")
