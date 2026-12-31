@@ -47,7 +47,24 @@ internal sealed class InstallerStubProvider(ILogger logger, IHttpClientFactory h
                 .Bind(v => GetOrDownloadTaggedStub(rid, v));
         }
 
-        return GetOrDownloadLatestStub(rid);
+        return IsDefaultRepository(ResolveStubRepository())
+            ? PinnedStub.For(rid).Bind(stub => GetOrDownloadPinnedStub(rid, stub))
+            : GetOrDownloadLatestStub(rid);
+    }
+
+    private static bool IsDefaultRepository(string repository)
+    {
+        return string.Equals(repository, DefaultStubRepository, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private Task<Result<string>> GetOrDownloadPinnedStub(string rid, PinnedStub stub)
+    {
+        return DownloadSelection(rid, new ReleaseAssetSelection(
+            stub.AssetName,
+            stub.Url,
+            Maybe<string>.None,
+            stub.Sha256,
+            PinnedStub.Version));
     }
 
     private static Maybe<string> ResolveExplicitVersion(string? versionOverride)
@@ -171,7 +188,7 @@ internal sealed class InstallerStubProvider(ILogger logger, IHttpClientFactory h
         var repo = ResolveStubRepository();
         var latestResult = await ResolveLatestReleaseSelection(repo, rid);
 
-        if (latestResult.IsFailure && string.Equals(repo, DefaultStubRepository, StringComparison.OrdinalIgnoreCase))
+        if (latestResult.IsFailure && IsDefaultRepository(repo))
         {
             logger.Warning(
                 "Could not resolve latest installer stub from {Repo} ({Error}). Falling back to legacy releases in {LegacyRepo}.",

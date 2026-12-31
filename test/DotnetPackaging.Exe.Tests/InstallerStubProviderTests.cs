@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http;
 using System.Security.Cryptography;
 using System.Text.Json;
+using CSharpFunctionalExtensions;
 using DotnetPackaging.Exe;
 using FluentAssertions;
 using Serilog;
@@ -11,6 +12,54 @@ namespace DotnetPackaging.Exe.Tests;
 
 public class InstallerStubProviderTests
 {
+    private const string CustomRepository = "example/stubs";
+
+    [Theory]
+    [InlineData("win-x64", "x86_64")]
+    [InlineData("win-arm64", "arm64")]
+    public async Task Default_stub_is_the_pinned_release_and_its_contents_are_verified(string rid, string architecture)
+    {
+        var url = $"https://github.com/SuperJMN/DotnetPackaging.Exe.Installer/releases/download/v{PinnedStub.Version}/"
+                  + $"dotnetpackaging.exe.installer-{PinnedStub.Version}-windows-{architecture}.exe";
+        var handler = new StubHttpMessageHandler();
+        handler.Register(url, () => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent([1, 2, 3]) });
+
+        var result = await GetDefaultStub(handler, rid, Path.Combine(Path.GetTempPath(), "dp-stub-provider-" + Guid.NewGuid()));
+
+        result.IsFailure.Should().BeTrue();
+        result.Error.Should().Contain("Checksum mismatch");
+        handler.Requests.Should().Equal(url);
+    }
+
+    [Fact]
+    public async Task Downloaded_pinned_stub_is_used_without_connection()
+    {
+        var cacheDir = Path.Combine(Path.GetTempPath(), "dp-stub-provider-" + Guid.NewGuid());
+        var cachedPath = Path.Combine(cacheDir, "win-x64", PinnedStub.Version, "InstallerStub.exe");
+        Directory.CreateDirectory(Path.GetDirectoryName(cachedPath)!);
+        await File.WriteAllBytesAsync(cachedPath, [1, 2, 3]);
+        var handler = new StubHttpMessageHandler();
+
+        var result = await GetDefaultStub(handler, "win-x64", cacheDir);
+
+        result.IsSuccess.Should().BeTrue(result.IsFailure ? result.Error : string.Empty);
+        result.Value.Should().Be(cachedPath);
+        handler.Requests.Should().BeEmpty();
+        Directory.Delete(cacheDir, true);
+    }
+
+    private static async Task<Result<string>> GetDefaultStub(HttpMessageHandler handler, string rid, string cacheDir)
+    {
+        using var environment = new EnvironmentOverride()
+            .Set("DOTNETPACKAGING_STUB_URL_BASE", null)
+            .Set("DOTNETPACKAGING_STUB_VERSION", null)
+            .Set("DOTNETPACKAGING_STUB_PATH", null)
+            .Set("DOTNETPACKAGING_STUB_REPO", null)
+            .Set("DOTNETPACKAGING_STUB_CACHE", cacheDir);
+
+        return await new InstallerStubProvider(new LoggerConfiguration().CreateLogger(), new FakeHttpClientFactory(handler)).GetStub(rid);
+    }
+
     [Fact]
     public async Task Uses_major_minor_patch_version_when_requesting_stub_assets()
     {
@@ -50,14 +99,14 @@ public class InstallerStubProviderTests
     }
 
     [Fact]
-    public async Task Downloads_latest_stub_from_bootstrap_repo_and_verifies_github_sha256_digest()
+    public async Task Downloads_latest_stub_from_custom_repo_and_verifies_github_sha256_digest()
     {
         var rid = "win-x64";
         var cacheDir = Path.Combine(Path.GetTempPath(), "dp-stub-provider-" + Guid.NewGuid());
         var exeBytes = new byte[] { 0x4D, 0x5A, 0x90, 0x00, 0x42 };
         var shaHex = Convert.ToHexString(SHA256.HashData(exeBytes)).ToLowerInvariant();
         var assetUrl = "https://example.com/downloads/dotnetpackaging.exe.installer-1.0.0-windows-x86_64.exe";
-        var releaseUrl = $"https://api.github.com/repos/{InstallerStubProvider.DefaultStubRepository}/releases/latest";
+        var releaseUrl = $"https://api.github.com/repos/{CustomRepository}/releases/latest";
 
         var releasePayload = JsonSerializer.Serialize(new
         {
@@ -89,7 +138,7 @@ public class InstallerStubProviderTests
                    .Set("DOTNETPACKAGING_STUB_URL_BASE", null)
                    .Set("DOTNETPACKAGING_STUB_VERSION", null)
                    .Set("DOTNETPACKAGING_STUB_PATH", null)
-                   .Set("DOTNETPACKAGING_STUB_REPO", null)
+                   .Set("DOTNETPACKAGING_STUB_REPO", CustomRepository)
                    .Set("DOTNETPACKAGING_STUB_CACHE", cacheDir))
         {
             var first = await provider.GetStub(rid);
@@ -114,7 +163,7 @@ public class InstallerStubProviderTests
         var exeBytes = new byte[] { 0x4D, 0x5A, 0x01, 0x02 };
         var wrongDigest = new string('0', 64);
         var assetUrl = "https://example.com/downloads/dotnetpackaging.exe.installer-1.0.0-windows-arm64.exe";
-        var releaseUrl = $"https://api.github.com/repos/{InstallerStubProvider.DefaultStubRepository}/releases/latest";
+        var releaseUrl = $"https://api.github.com/repos/{CustomRepository}/releases/latest";
 
         var releasePayload = JsonSerializer.Serialize(new
         {
@@ -140,7 +189,7 @@ public class InstallerStubProviderTests
                    .Set("DOTNETPACKAGING_STUB_URL_BASE", null)
                    .Set("DOTNETPACKAGING_STUB_VERSION", null)
                    .Set("DOTNETPACKAGING_STUB_PATH", null)
-                   .Set("DOTNETPACKAGING_STUB_REPO", null)
+                   .Set("DOTNETPACKAGING_STUB_REPO", CustomRepository)
                    .Set("DOTNETPACKAGING_STUB_CACHE", cacheDir))
         {
             var result = await provider.GetStub(rid);
@@ -168,7 +217,7 @@ public class InstallerStubProviderTests
                    .Set("DOTNETPACKAGING_STUB_URL_BASE", null)
                    .Set("DOTNETPACKAGING_STUB_VERSION", null)
                    .Set("DOTNETPACKAGING_STUB_PATH", null)
-                   .Set("DOTNETPACKAGING_STUB_REPO", null)
+                   .Set("DOTNETPACKAGING_STUB_REPO", CustomRepository)
                    .Set("DOTNETPACKAGING_STUB_CACHE", cacheDir))
         {
             var result = await provider.GetStub(rid);

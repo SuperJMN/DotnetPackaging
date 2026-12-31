@@ -337,7 +337,18 @@ Subcommands:
 - `dotnetpackager exe from-project`
 - `dotnetpackager exe from-directory`
 
-Produces a self-extracting Windows installer containing an interactive wizard, your application payload, and an embedded uninstaller. If `--stub` is omitted, the matching architecture stub (`win-x64` or `win-arm64`) is downloaded automatically from GitHub Releases.
+Produces a self-extracting Windows installer containing an interactive wizard, your application payload, and an embedded uninstaller. If `--stub` is omitted, the matching architecture stub (`win-x64` or `win-arm64`) is downloaded automatically from GitHub Releases. Each DotnetPackaging version uses a fixed stub version and verifies its SHA-256.
+
+The generated installer keeps the files it did not install. When its folder already has a file of another origin with the name of one of its own, it fails without changing anything.
+
+It can also run without showing any window, and its exit code is 0 on success and 1 on failure:
+
+```powershell
+Setup.exe --silent                          # or /S
+Setup.exe --silent --dir "C:\Tools\My App"  # the folder must be a full path
+```
+
+To uninstall silently, run the `QuietUninstallString` that the installer writes to the Windows registry.
 
 | Extra option | Default | Description |
 |---|---|---|
