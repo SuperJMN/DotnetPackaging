@@ -363,25 +363,25 @@ Subcommands:
 - `dotnetpackager msix from-project`
 - `dotnetpackager msix from-directory` (alias: `pack`)
 
-Generates `AppxManifest.xml` and visual assets automatically when they are not already present in the input directory, and signs the resulting `.msix` package in pure .NET.
+Generates `AppxManifest.xml` and visual assets automatically when they are not already present in the input directory (an existing `AppxManifest.xml` is used as it is, so the options that describe the manifest have no effect), and signs the resulting `.msix` package in pure .NET.
 
 | Option | Default | Description |
 |---|---|---|
 | `--application-name <name>` | — | Display name of the application. |
 | `--appId <id>` | — | Package identity name (e.g., `com.example.myapp`). |
-| `--version <x.y.z.w>` | — | 4-part MSIX version (e.g., `1.0.0.0`). |
+| `--version <x.y.z.w>` | `1.0.0.0` | 4-part MSIX version (e.g., `1.0.0.0`). Missing parts are 0. |
 | `--publisher <dn>` | `CN=DeveloperPackage` | Publisher distinguished name (e.g., `CN=YourName` or Partner Center `CN=GUID`). Required with `--for-store`. |
 | `--publisher-display-name <name>` | Derived from `--publisher` | Publisher display name shown to users. |
-| `--executable-name <name>` | Auto-detected | Main executable filename (e.g., `MyApp.exe`). |
+| `--executable-name <name>` | The one the project builds, or the only one in the directory | Main executable filename (e.g., `MyApp.exe`). Required when the directory has several. |
 | `--description <text>` | — | Application description. |
 | `--icon <path>` | Plain placeholders | Source PNG or ICO icon used to generate required MSIX visual assets. |
-| `--arch <arch>` | — | Processor architecture (`x64`, `x86`, `arm64`). |
+| `--arch <arch>` | `from-directory`: the one of the executable | Processor architecture (`x64`, `x86`, `arm64`). In `from-project`, the one to publish for (`x64`, `arm64`). |
 | `--background-color <color>` | `transparent` | Tile background color. |
 | `--sign` | `true` | Sign the package (`--sign false` skips signing). |
 | `--pfx <path>` | Auto self-signed | Custom `.pfx` certificate for signing. `--publisher` must be the subject of the certificate, or Windows would refuse the package. |
 | `--pfx-password <pwd>` | — | Password for `--pfx`. |
 | `--timestamp-url <url>` | `http://timestamp.digicert.com` | RFC 3161 server that timestamps signatures made with `--pfx`, so that the package still installs once the certificate expires. `none` disables it. |
-| `--for-store` | `false` | Validate Microsoft Store readiness (requires explicit non-default `--publisher`). |
+| `--for-store` | `false` | Fail when the Microsoft Store would reject the package: identity (`--appId`, `--publisher`), names (`--application-name`, `--publisher-display-name`), a version whose first number is 0 or whose last one is not, no `--icon`, or a missing executable. |
 
 ```bash
 # Development / sideloading build (auto self-signed)
@@ -398,11 +398,13 @@ dotnetpackager msix from-project \
   --project ./src/MyApp/MyApp.csproj \
   --arch x64 \
   --output ./artifacts/MyApp-Store.msix \
-  --application-name "My App" \
-  --appId com.example.myapp \
+  --application-name "My reserved name" \
+  --appId YOUR.PACKAGE.NAME \
   --version 1.0.0.0 \
+  --icon ./icon.png \
   --for-store \
-  --publisher "CN=YOUR-PARTNER-CENTER-PUBLISHER-ID"
+  --publisher "CN=YOUR-PARTNER-CENTER-PUBLISHER-ID" \
+  --publisher-display-name "Your publisher name"
 ```
 
 ---
@@ -416,4 +418,4 @@ dotnetpackager msix from-project \
 | Deprecation warning about `--directory` | Use `dotnetpackager <format> from-directory --directory ...` instead of `dotnetpackager <format> --directory ...`. |
 | Publish fails with unclear reason | Re-run with `--verbose` (or `DOTNETPACKAGING_VERBOSE=1`) to view full publish diagnostics. |
 | Timestamping fails in offline build (`exe --pfx`) | Pass `--timestamp-url none` for offline/local builds. |
-| `--for-store` rejected in `msix` | Supply your actual Partner Center publisher identity with `--publisher "CN=..."`. |
+| `--for-store` rejected in `msix` | The error lists every problem. Copy the identity and names from Partner Center > your app > Product identity. |

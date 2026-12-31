@@ -152,7 +152,7 @@ dotnetpackager exe from-project \
 
 When `--pfx` is provided for `exe`, DotnetPackaging automatically signs your unsigned app binaries, the embedded uninstaller, and the final installer with Authenticode SHA-256 and adds an RFC 3161 timestamp (customizable with `--timestamp-url`, or `--timestamp-url none` to disable). Pre-signed runtime/vendor DLLs keep their original signatures.
 
-`msix` also signs automatically (using `--pfx` or a self-signed development certificate by default; add `--for-store --publisher "CN=..."` for Microsoft Store submissions).
+`msix` also signs automatically (using `--pfx` or a self-signed development certificate by default; add `--for-store` with your Partner Center identity for Microsoft Store submissions).
 
 See [docs/windows-code-signing.md](docs/windows-code-signing.md) for a full walkthrough, including generating a test certificate, verifying signatures, and setting up CI/CD.
 

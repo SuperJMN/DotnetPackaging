@@ -109,7 +109,7 @@ public class PackageContentTests
     private static async Task<ZipArchive> Pack(IContainer files, Maybe<byte[]> icon = default)
     {
         var result = await new MsixPackager()
-            .Pack(files, new AppManifestMetadata { Executable = "App.exe" }, sourceIcon: icon)
+            .Pack(files, new AppManifestMetadata { ProcessorArchitecture = "x64" }, sourceIcon: icon)
             .Bind(package => package.ReadAll());
         Assert.True(result.IsSuccess, result.IsFailure ? result.Error : "");
         return new ZipArchive(new MemoryStream(result.Value));

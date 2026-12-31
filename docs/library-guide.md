@@ -294,6 +294,6 @@ var result = await new MsixPackager().PackProject(
     signingOptions: signing);
 ```
 
-The manifest `Publisher` must be the subject of the certificate. Pass `sourceIcon` (PNG or ICO bytes) to generate the visual assets; without it, the ones missing from the published output are plain placeholders.
+The manifest `Publisher` must be the subject of the certificate. `Executable` and `ProcessorArchitecture` come from the project and its build unless you set them. When the published output has its own `AppxManifest.xml`, it is used as it is and the metadata has no effect. `new MsixPackager { ForStore = true }` fails when the Microsoft Store would reject the package. Pass `sourceIcon` (PNG or ICO bytes) to generate the visual assets; without it, the ones missing from the published output are plain placeholders.
 
 See [Windows Code Signing](windows-code-signing.md) for more signing and timestamping options.

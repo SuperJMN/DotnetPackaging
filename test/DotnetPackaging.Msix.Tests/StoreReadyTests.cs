@@ -133,6 +133,7 @@ public class StoreReadyTests
         {
             Publisher = "CN=TestSign",
             Executable = "HelloWorld.exe",
+            ProcessorArchitecture = "x64",
         };
 
         var signing = new SigningOptions
@@ -185,6 +186,7 @@ public class StoreReadyTests
         {
             Publisher = "CN=TestAssets",
             Executable = "HelloWorld.exe",
+            ProcessorArchitecture = "x64",
         };
 
         var packager = new MsixPackager();
