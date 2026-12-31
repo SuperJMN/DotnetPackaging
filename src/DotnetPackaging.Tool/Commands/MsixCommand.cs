@@ -3,7 +3,6 @@ using CSharpFunctionalExtensions;
 using DotnetPackaging.Msix;
 using DotnetPackaging.Msix.Core.Manifest;
 using Serilog;
-using Zafiro.DivineBytes.System.IO;
 using Zafiro.DivineBytes;
 
 namespace DotnetPackaging.Tool.Commands;
@@ -37,7 +36,7 @@ public static class MsixCommand
             {
                 var forStore = parseResult.GetValue(msixOptions.ForStore);
                 var dirInfo = new System.IO.Abstractions.FileSystem().DirectoryInfo.New(inDir.FullName);
-                var container = new DirectoryContainer(dirInfo);
+                var container = new FileSystemContainer(dirInfo);
                 var metadata = msixOptions.Bind(parseResult);
                 var signing = msixOptions.BindSigning(parseResult);
                 var icon = msixOptions.BindIcon(parseResult);
